@@ -74,6 +74,22 @@
     { x: 0.46, yRatio: 0.38, dir: 1, speed: 0.082, boost: 0, size: 3.9, tailPhase: 4.0, bobPhase: 3.1, darkCol: "#E0F2FE", lightCol: "#0369A1", finCol: "#BAE6FD" },
     { x: 0.82, yRatio: 0.46, dir: -1, speed: 0.075, boost: 0, size: 3.5, tailPhase: 5.2, bobPhase: 4.5, darkCol: "#FDA4AF", lightCol: "#E11D48", finCol: "#FECDD3" },
   ];
+  const rainDrops = Array.from({ length: 24 }, (_, idx) => ({
+    x: (idx + Math.random()) / 24,
+    y: Math.random(),
+    len: 7 + (idx % 4) * 2.5,
+    speed: 1.9 + (idx % 5) * 0.38,
+    alpha: 0.38 + (idx % 3) * 0.18,
+  }));
+  const rainSplashes = [];
+  const brownEmbers = Array.from({ length: 18 }, (_, idx) => ({
+    x: (idx + Math.random()) / 18,
+    y: Math.random(),
+    r: 1.0 + (idx % 4) * 0.55,
+    speed: 0.16 + (idx % 5) * 0.06,
+    drift: Math.random() * Math.PI * 2,
+    alpha: 0.4 + (idx % 3) * 0.22,
+  }));
   let waterDisplayLevel = 1;
   let waterPhase = 0;
   let waterRafId = null;
@@ -283,6 +299,7 @@
     if (!ctx) return;
 
     const isRunning = Boolean(state && state.timer && state.timer.running);
+    const scene = (state && state.timer && state.timer.ambient) || "off";
     const targetLevel = getTimerExactFraction();
 
     // Smooth vertical drain/refill easing
@@ -292,8 +309,14 @@
       waterDisplayLevel = targetLevel;
     }
 
-    // Advance organic wave phase (livelier while counting down, calm gentle sway when paused)
-    waterPhase += dt * (isRunning ? 2.8 : 1.35);
+    // Scene-matched wave cadence
+    const phaseSpeed =
+      scene === "ocean"
+        ? isRunning ? 3.2 : 1.9
+        : scene === "brown"
+        ? isRunning ? 1.55 : 0.9
+        : isRunning ? 2.8 : 1.35;
+    waterPhase += dt * phaseSpeed;
 
     // 1D Shallow-water spring simulation
     const tension = 0.045;
@@ -333,17 +356,113 @@
     ctx.scale(dpr, dpr);
     ctx.clearRect(0, 0, w, h);
 
+    const isDark = document.documentElement.getAttribute("data-theme") !== "light";
     const lvl = waterDisplayLevel;
-    if (lvl > 0.002) {
-      const isDark = document.documentElement.getAttribute("data-theme") !== "light";
-      // Keep top wave crests visible even at 100% fill (~92% tank height), draining smoothly to bottom (0%)
-      const maxFillRatio = 0.92;
-      const baseSurfaceY = h - lvl * (h * maxFillRatio);
-      const ampScale = Math.min(1, lvl * 4.5); // taper wave height smoothly near empty
-      const frontAmp = (isRunning ? 3.1 : 1.75) * ampScale;
-      const backAmp = (isRunning ? 2.6 : 1.4) * ampScale;
+    const maxFillRatio = scene === "rain" ? 0.78 : 0.92;
+    const baseSurfaceY = h - lvl * (h * maxFillRatio);
 
-      // Helper to compute front & back wave y-coordinates
+    // Subtle warm sky glow above liquid for Brown mode
+    if (scene === "brown" && isDark) {
+      const glow = ctx.createLinearGradient(0, 0, 0, h);
+      glow.addColorStop(0, "rgba(120, 53, 15, 0.16)");
+      glow.addColorStop(1, "rgba(180, 83, 9, 0.05)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, w, h);
+    }
+
+    // Rain scene: slanted falling raindrops streaking down onto the live water surface
+    if (scene === "rain") {
+      ctx.save();
+      ctx.lineCap = "round";
+      for (const rd of rainDrops) {
+        rd.y += dt * rd.speed;
+        rd.x -= dt * 0.12;
+        if (rd.x < -0.05) rd.x += 1.1;
+
+        const dropY = rd.y * h;
+        const hitY = lvl > 0.02 ? baseSurfaceY + 1 : h;
+
+        if (dropY >= hitY) {
+          // Real physical ripple when a raindrop strikes the water!
+          if (lvl > 0.04) {
+            const col = Math.max(0, Math.min(WATER_COLS - 1, Math.round(rd.x * (WATER_COLS - 1))));
+            waterSprings[col].v += 0.85;
+            if (rainSplashes.length < 18) {
+              rainSplashes.push({
+                x: rd.x * w,
+                y: hitY,
+                vx: (Math.random() - 0.5) * 28,
+                vy: -(16 + Math.random() * 18),
+                life: 1,
+              });
+            }
+          }
+          rd.y = -Math.random() * 0.35;
+          rd.x = Math.random() * 1.08;
+          continue;
+        }
+
+        const rx = rd.x * w;
+        ctx.beginPath();
+        ctx.moveTo(rx + 1.6, dropY - rd.len);
+        ctx.lineTo(rx, dropY);
+        ctx.lineWidth = 1.1;
+        ctx.strokeStyle = isDark
+          ? `rgba(186, 230, 253, ${rd.alpha})`
+          : `rgba(37, 99, 235, ${rd.alpha * 0.75})`;
+        ctx.stroke();
+      }
+
+      // Render tiny impact splash beads bouncing above the water line
+      for (let i = rainSplashes.length - 1; i >= 0; i--) {
+        const sp = rainSplashes[i];
+        sp.x += sp.vx * dt;
+        sp.y += sp.vy * dt;
+        sp.vy += 95 * dt;
+        sp.life -= dt * 3.4;
+        if (sp.life <= 0) {
+          rainSplashes.splice(i, 1);
+          continue;
+        }
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, 1.15, 0, Math.PI * 2);
+        ctx.fillStyle = isDark
+          ? `rgba(224, 242, 254, ${sp.life * 0.85})`
+          : `rgba(2, 132, 199, ${sp.life * 0.65})`;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    // Brown scene: warm floating fireplace embers drifting gently upward above the liquid
+    if (scene === "brown") {
+      ctx.save();
+      for (const em of brownEmbers) {
+        em.y -= dt * em.speed * (isRunning ? 1.2 : 0.7);
+        em.drift += dt * 2.2;
+        if (em.y < -0.06) {
+          em.y = 1.04;
+          em.x = 0.04 + Math.random() * 0.92;
+        }
+        const ex = em.x * w + Math.sin(em.drift) * 4.5;
+        const ey = em.y * h;
+        const fadeTop = Math.min(1, ey / (h * 0.35));
+        ctx.beginPath();
+        ctx.arc(ex, ey, em.r, 0, Math.PI * 2);
+        ctx.fillStyle = isDark
+          ? `rgba(253, 224, 71, ${em.alpha * fadeTop})`
+          : `rgba(217, 119, 6, ${em.alpha * fadeTop * 0.75})`;
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if (lvl > 0.002) {
+      const ampScale = Math.min(1, lvl * 4.5);
+      const swellBoost = scene === "ocean" ? 1.28 : scene === "brown" ? 0.68 : 1.0;
+      const frontAmp = (isRunning ? 3.1 : 1.75) * ampScale * swellBoost;
+      const backAmp = (isRunning ? 2.6 : 1.4) * ampScale * swellBoost;
+
       const frontPts = [];
       const backPts = [];
       for (let i = 0; i < WATER_COLS; i++) {
@@ -361,7 +480,7 @@
         backPts.push({ x, y: Math.max(1.5, Math.min(h + 2, baseSurfaceY - 1.2 + secondary + springY * 0.55)) });
       }
 
-      // 1. Back translucent ocean wave layer (depth)
+      // 1. Back translucent fluid layer
       ctx.beginPath();
       ctx.moveTo(0, h);
       ctx.lineTo(backPts[0].x, backPts[0].y);
@@ -375,17 +494,35 @@
       ctx.closePath();
 
       const backGrad = ctx.createLinearGradient(0, Math.max(0, baseSurfaceY - 6), 0, h);
-      if (isDark) {
-        backGrad.addColorStop(0, "rgba(56, 189, 248, 0.24)");
-        backGrad.addColorStop(1, "rgba(29, 78, 216, 0.42)");
+      if (scene === "brown") {
+        if (isDark) {
+          backGrad.addColorStop(0, "rgba(251, 191, 36, 0.24)");
+          backGrad.addColorStop(1, "rgba(146, 64, 14, 0.48)");
+        } else {
+          backGrad.addColorStop(0, "rgba(245, 158, 11, 0.22)");
+          backGrad.addColorStop(1, "rgba(180, 83, 9, 0.30)");
+        }
+      } else if (scene === "rain") {
+        if (isDark) {
+          backGrad.addColorStop(0, "rgba(96, 165, 250, 0.24)");
+          backGrad.addColorStop(1, "rgba(30, 58, 138, 0.50)");
+        } else {
+          backGrad.addColorStop(0, "rgba(96, 165, 250, 0.20)");
+          backGrad.addColorStop(1, "rgba(37, 99, 235, 0.30)");
+        }
       } else {
-        backGrad.addColorStop(0, "rgba(56, 189, 248, 0.20)");
-        backGrad.addColorStop(1, "rgba(37, 99, 235, 0.28)");
+        if (isDark) {
+          backGrad.addColorStop(0, "rgba(56, 189, 248, 0.24)");
+          backGrad.addColorStop(1, "rgba(29, 78, 216, 0.42)");
+        } else {
+          backGrad.addColorStop(0, "rgba(56, 189, 248, 0.20)");
+          backGrad.addColorStop(1, "rgba(37, 99, 235, 0.28)");
+        }
       }
       ctx.fillStyle = backGrad;
       ctx.fill();
 
-      // 2. Front luminous blue liquid wave body
+      // 2. Front luminous fluid wave body
       ctx.beginPath();
       ctx.moveTo(0, h);
       ctx.lineTo(frontPts[0].x, frontPts[0].y);
@@ -399,67 +536,93 @@
       ctx.closePath();
 
       const frontGrad = ctx.createLinearGradient(0, Math.max(0, baseSurfaceY - 4), 0, h);
-      if (isDark) {
-        frontGrad.addColorStop(0, "rgba(56, 189, 248, 0.58)");
-        frontGrad.addColorStop(0.45, "rgba(14, 165, 233, 0.52)");
-        frontGrad.addColorStop(1, "rgba(37, 99, 235, 0.68)");
+      if (scene === "brown") {
+        if (isDark) {
+          frontGrad.addColorStop(0, "rgba(245, 158, 11, 0.56)");
+          frontGrad.addColorStop(0.5, "rgba(217, 119, 6, 0.54)");
+          frontGrad.addColorStop(1, "rgba(120, 53, 15, 0.72)");
+        } else {
+          frontGrad.addColorStop(0, "rgba(251, 191, 36, 0.36)");
+          frontGrad.addColorStop(0.5, "rgba(245, 158, 11, 0.32)");
+          frontGrad.addColorStop(1, "rgba(180, 83, 9, 0.40)");
+        }
+      } else if (scene === "rain") {
+        if (isDark) {
+          frontGrad.addColorStop(0, "rgba(96, 165, 250, 0.52)");
+          frontGrad.addColorStop(0.5, "rgba(37, 99, 235, 0.54)");
+          frontGrad.addColorStop(1, "rgba(30, 58, 138, 0.72)");
+        } else {
+          frontGrad.addColorStop(0, "rgba(96, 165, 250, 0.34)");
+          frontGrad.addColorStop(0.5, "rgba(59, 130, 246, 0.30)");
+          frontGrad.addColorStop(1, "rgba(29, 78, 216, 0.38)");
+        }
       } else {
-        frontGrad.addColorStop(0, "rgba(56, 189, 248, 0.36)");
-        frontGrad.addColorStop(0.5, "rgba(14, 165, 233, 0.32)");
-        frontGrad.addColorStop(1, "rgba(37, 99, 235, 0.40)");
+        if (isDark) {
+          frontGrad.addColorStop(0, "rgba(56, 189, 248, 0.58)");
+          frontGrad.addColorStop(0.45, "rgba(14, 165, 233, 0.52)");
+          frontGrad.addColorStop(1, "rgba(37, 99, 235, 0.68)");
+        } else {
+          frontGrad.addColorStop(0, "rgba(56, 189, 248, 0.36)");
+          frontGrad.addColorStop(0.5, "rgba(14, 165, 233, 0.32)");
+          frontGrad.addColorStop(1, "rgba(37, 99, 235, 0.40)");
+        }
       }
       ctx.fillStyle = frontGrad;
       ctx.fill();
 
-      // 3. Swimming fish & subtle rising micro-bubbles clipped inside front wave body
+      // 3. Underwater life & particles clipped strictly below the front wave
       if (lvl > 0.10) {
         ctx.save();
         ctx.clip();
 
-        const waterDepth = Math.max(0, h - baseSurfaceY);
-        const fishAlpha = Math.min(0.84, Math.max(0, (lvl - 0.10) * 5.5));
-        const depthScale = Math.min(1, Math.max(0.55, waterDepth / 22));
+        // Swimming fish in Ocean, Off, and Rain scenes (Brown uses warm golden embers instead)
+        if (scene !== "brown") {
+          const waterDepth = Math.max(0, h - baseSurfaceY);
+          const fishAlpha = Math.min(scene === "rain" ? 0.62 : 0.84, Math.max(0, (lvl - 0.10) * 5.5));
+          const depthScale = Math.min(1, Math.max(0.55, waterDepth / 22));
 
-        if (fishAlpha > 0.02 && waterDepth > 7) {
-          for (const f of waterFish) {
-            const curSpeed = (f.speed * (isRunning ? 1.25 : 0.72) + f.boost);
-            f.x += f.dir * curSpeed * dt;
-            f.boost = Math.max(0, f.boost - dt * 0.18);
-            f.tailPhase += dt * (isRunning ? 11.5 : 7.5) * (1 + f.boost * 6);
-            f.bobPhase += dt * 2.1;
+          if (fishAlpha > 0.02 && waterDepth > 7) {
+            for (const f of waterFish) {
+              const curSpeed = f.speed * (isRunning ? 1.25 : 0.72) + f.boost;
+              f.x += f.dir * curSpeed * dt;
+              f.boost = Math.max(0, f.boost - dt * 0.18);
+              f.tailPhase += dt * (isRunning ? 11.5 : 7.5) * (1 + f.boost * 6);
+              f.bobPhase += dt * 2.1;
 
-            if (f.x > 0.94) {
-              f.x = 0.94;
-              f.dir = -1;
-            } else if (f.x < 0.06) {
-              f.x = 0.06;
-              f.dir = 1;
+              if (f.x > 0.94) {
+                f.x = 0.94;
+                f.dir = -1;
+              } else if (f.x < 0.06) {
+                f.x = 0.06;
+                f.dir = 1;
+              }
+
+              const fx = f.x * w;
+              const safeTop = baseSurfaceY + 5.5;
+              const safeBottom = h - 4.5;
+              const span = Math.max(1, safeBottom - safeTop);
+              const fy =
+                safeTop +
+                f.yRatio * span +
+                Math.sin(f.bobPhase) * Math.min(2.2, span * 0.18);
+
+              drawFish(
+                ctx,
+                fx,
+                fy,
+                f.size * depthScale,
+                f.dir,
+                f.tailPhase,
+                isDark ? f.darkCol : f.lightCol,
+                f.finCol,
+                isDark,
+                fishAlpha
+              );
             }
-
-            const fx = f.x * w;
-            const safeTop = baseSurfaceY + 5.5;
-            const safeBottom = h - 4.5;
-            const span = Math.max(1, safeBottom - safeTop);
-            const fy =
-              safeTop +
-              f.yRatio * span +
-              Math.sin(f.bobPhase) * Math.min(2.2, span * 0.18);
-
-            drawFish(
-              ctx,
-              fx,
-              fy,
-              f.size * depthScale,
-              f.dir,
-              f.tailPhase,
-              isDark ? f.darkCol : f.lightCol,
-              f.finCol,
-              isDark,
-              fishAlpha
-            );
           }
         }
 
+        // Rising bubbles (cool white-cyan for Ocean/Rain, warm golden shimmer for Brown)
         for (const b of waterBubbles) {
           b.y -= dt * b.speed * (isRunning ? 1.35 : 0.45);
           b.wobble += dt * 2.4;
@@ -472,7 +635,14 @@
           if (by > baseSurfaceY + 2 && by < h - 1) {
             ctx.beginPath();
             ctx.arc(bx, by, b.r, 0, Math.PI * 2);
-            ctx.fillStyle = isDark ? "rgba(224, 242, 254, 0.34)" : "rgba(255, 255, 255, 0.55)";
+            ctx.fillStyle =
+              scene === "brown"
+                ? isDark
+                  ? "rgba(254, 240, 138, 0.40)"
+                  : "rgba(255, 251, 235, 0.65)"
+                : isDark
+                ? "rgba(224, 242, 254, 0.34)"
+                : "rgba(255, 255, 255, 0.55)";
             ctx.fill();
           }
         }
@@ -489,7 +659,18 @@
       }
       ctx.lineTo(w, frontPts[frontPts.length - 1].y);
       ctx.lineWidth = 1.5;
-      ctx.strokeStyle = isDark ? "rgba(186, 230, 253, 0.82)" : "rgba(2, 132, 199, 0.65)";
+      ctx.strokeStyle =
+        scene === "brown"
+          ? isDark
+            ? "rgba(253, 230, 138, 0.85)"
+            : "rgba(217, 119, 6, 0.65)"
+          : scene === "rain"
+          ? isDark
+            ? "rgba(191, 219, 254, 0.82)"
+            : "rgba(37, 99, 235, 0.62)"
+          : isDark
+          ? "rgba(186, 230, 253, 0.82)"
+          : "rgba(2, 132, 199, 0.65)";
       ctx.stroke();
     }
 
@@ -734,6 +915,7 @@
     const rem = getTimerRemainingSec();
 
     timerReadout.textContent = formatTimer(rem);
+    timerBar.setAttribute("data-scene", t.ambient || "off");
     timerBar.classList.toggle("is-running", Boolean(t.running));
     timerBar.classList.toggle("is-done", timerJustFinished || rem === 0);
     timerDrawer.hidden = !timerDrawerOpen;
@@ -2149,6 +2331,7 @@
         if (!btn) return;
         const mode = btn.dataset.ambient;
         state.timer.ambient = mode;
+        sloshWater(2.8);
         if (mode === "off") {
           stopAmbientSound(false);
         } else {
