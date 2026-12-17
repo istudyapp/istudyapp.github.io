@@ -57,6 +57,12 @@
     speed: 0.14 + (idx % 4) * 0.055,
     wobble: Math.random() * Math.PI * 2,
   }));
+  const waterFish = [
+    { x: 0.24, yRatio: 0.52, dir: 1, speed: 0.068, boost: 0, size: 5.6, tailPhase: 0.4, bobPhase: 0.2, darkCol: "#FB923C", lightCol: "#EA580C", finCol: "#FDBA74" },
+    { x: 0.68, yRatio: 0.68, dir: -1, speed: 0.054, boost: 0, size: 4.8, tailPhase: 2.1, bobPhase: 1.7, darkCol: "#FBBF24", lightCol: "#D97706", finCol: "#FDE68A" },
+    { x: 0.46, yRatio: 0.38, dir: 1, speed: 0.082, boost: 0, size: 3.9, tailPhase: 4.0, bobPhase: 3.1, darkCol: "#E0F2FE", lightCol: "#0369A1", finCol: "#BAE6FD" },
+    { x: 0.82, yRatio: 0.46, dir: -1, speed: 0.075, boost: 0, size: 3.5, tailPhase: 5.2, bobPhase: 4.5, darkCol: "#FDA4AF", lightCol: "#E11D48", finCol: "#FECDD3" },
+  ];
   let waterDisplayLevel = 1;
   let waterPhase = 0;
   let waterRafId = null;
@@ -179,6 +185,14 @@
     waterSprings[col].v += force;
     if (col > 0) waterSprings[col - 1].v += force * 0.55;
     if (col < WATER_COLS - 1) waterSprings[col + 1].v += force * 0.55;
+    // Startle nearby fish gently so they dart away from ripples
+    for (const f of waterFish) {
+      const dist = Math.abs(f.x - normX);
+      if (dist < 0.22) {
+        f.boost = Math.min(0.16, f.boost + 0.09);
+        f.dir = f.x >= normX ? 1 : -1;
+      }
+    }
   }
 
   function sloshWater(strength) {
@@ -187,6 +201,54 @@
       const u = i / (WATER_COLS - 1);
       waterSprings[i].v += Math.sin(u * Math.PI * 2.5) * s;
     }
+    for (const f of waterFish) {
+      f.boost = Math.min(0.14, f.boost + 0.07);
+    }
+  }
+
+  function drawFish(ctx, fx, fy, size, dir, tailAngle, bodyColor, finColor, isDark, alpha) {
+    ctx.save();
+    ctx.translate(fx, fy);
+    ctx.scale(dir, 1);
+    ctx.globalAlpha = alpha;
+
+    const tailWag = Math.sin(tailAngle) * size * 0.42;
+
+    // Forked tail fin
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.85, 0);
+    ctx.quadraticCurveTo(-size * 1.45, -size * 0.62 + tailWag, -size * 1.75, -size * 0.58 + tailWag);
+    ctx.lineTo(-size * 1.38, tailWag * 0.5);
+    ctx.lineTo(-size * 1.75, size * 0.58 + tailWag);
+    ctx.quadraticCurveTo(-size * 1.45, size * 0.62 + tailWag, -size * 0.85, 0);
+    ctx.closePath();
+    ctx.fillStyle = finColor;
+    ctx.fill();
+
+    // Small dorsal fin
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.2, -size * 0.48);
+    ctx.quadraticCurveTo(size * 0.1, -size * 0.92, size * 0.38, -size * 0.42);
+    ctx.closePath();
+    ctx.fillStyle = finColor;
+    ctx.fill();
+
+    // Smooth teardrop body
+    ctx.beginPath();
+    ctx.moveTo(size * 1.1, 0);
+    ctx.bezierCurveTo(size * 0.65, -size * 0.68, -size * 0.45, -size * 0.58, -size * 0.95, 0);
+    ctx.bezierCurveTo(-size * 0.45, size * 0.58, size * 0.65, size * 0.68, size * 1.1, 0);
+    ctx.closePath();
+    ctx.fillStyle = bodyColor;
+    ctx.fill();
+
+    // Tiny crisp eye
+    ctx.beginPath();
+    ctx.arc(size * 0.55, -size * 0.12, Math.max(0.85, size * 0.14), 0, Math.PI * 2);
+    ctx.fillStyle = isDark ? "#09090B" : "#FFFFFF";
+    ctx.fill();
+
+    ctx.restore();
   }
 
   function stepAndDrawWater(ts) {
@@ -338,10 +400,55 @@
       ctx.fillStyle = frontGrad;
       ctx.fill();
 
-      // 3. Subtle rising micro-bubbles clipped inside front wave body
-      if (lvl > 0.12) {
+      // 3. Swimming fish & subtle rising micro-bubbles clipped inside front wave body
+      if (lvl > 0.10) {
         ctx.save();
         ctx.clip();
+
+        const waterDepth = Math.max(0, h - baseSurfaceY);
+        const fishAlpha = Math.min(0.84, Math.max(0, (lvl - 0.10) * 5.5));
+        const depthScale = Math.min(1, Math.max(0.55, waterDepth / 22));
+
+        if (fishAlpha > 0.02 && waterDepth > 7) {
+          for (const f of waterFish) {
+            const curSpeed = (f.speed * (isRunning ? 1.25 : 0.72) + f.boost);
+            f.x += f.dir * curSpeed * dt;
+            f.boost = Math.max(0, f.boost - dt * 0.18);
+            f.tailPhase += dt * (isRunning ? 11.5 : 7.5) * (1 + f.boost * 6);
+            f.bobPhase += dt * 2.1;
+
+            if (f.x > 0.94) {
+              f.x = 0.94;
+              f.dir = -1;
+            } else if (f.x < 0.06) {
+              f.x = 0.06;
+              f.dir = 1;
+            }
+
+            const fx = f.x * w;
+            const safeTop = baseSurfaceY + 5.5;
+            const safeBottom = h - 4.5;
+            const span = Math.max(1, safeBottom - safeTop);
+            const fy =
+              safeTop +
+              f.yRatio * span +
+              Math.sin(f.bobPhase) * Math.min(2.2, span * 0.18);
+
+            drawFish(
+              ctx,
+              fx,
+              fy,
+              f.size * depthScale,
+              f.dir,
+              f.tailPhase,
+              isDark ? f.darkCol : f.lightCol,
+              f.finCol,
+              isDark,
+              fishAlpha
+            );
+          }
+        }
+
         for (const b of waterBubbles) {
           b.y -= dt * b.speed * (isRunning ? 1.35 : 0.45);
           b.wobble += dt * 2.4;
