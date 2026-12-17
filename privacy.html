@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -49,12 +49,12 @@
         We collect <strong>zero personal information</strong>. iStudy does not collect names, email addresses, browsing history, IP addresses, page content, cookies, device identifiers, or usage telemetry.
       </p>
 
-      <h2>2. Local Storage Only</h2>
+      <h2>2. Local Storage, Sync &amp; Encrypted Backups</h2>
       <p>
-        All data you create in iStudy — including study periods (such as <em>Semester 1 — Midterm</em>), course names, chapters, study circle ticks, exam result percentages, notes, preferences, and study history — is stored strictly on your local device using your browser’s built-in <code>chrome.storage.local</code> / <code>browser.storage.local</code> API (or <code>localStorage</code> when using the optional web preview).
+        All data you create in iStudy — including study periods, course names, chapters, study circle ticks, exam result percentages, notes, preferences, automatic local Restore Points, and study history — is stored locally on your device using <code>chrome.storage.local</code> / <code>browser.storage.local</code>, a redundant <code>IndexedDB</code> mirror, and your browser's built-in <code>storage.sync</code> profile backup (when enabled in your browser).
       </p>
       <p>
-        Because iStudy operates completely offline and locally, we never have access to your study data.
+        Optional encrypted backup files (<code>.istudy</code>) use standard browser Web Crypto (<strong>AES-256-GCM</strong> with <strong>PBKDF2-SHA256</strong> key derivation) locally on your device. Because iStudy operates without any developer-controlled servers, we never see or have access to your study data or passphrase.
       </p>
 
       <h2>3. Browser Permissions Explained</h2>

@@ -1,25 +1,36 @@
 /**
- * iStudy Local Storage & Schema Adapter
- * 100% local-first: uses chrome.storage.local / browser.storage.local,
- * with automatic localStorage fallback for web preview / standalone mode.
- * Zero accounts, zero servers, zero tracking.
+ * iStudy Durable Local Storage, Auto-Recovery & Encrypted Backup Engine
+ *
+ * Persistence & Recovery layers (100% local / browser-native, zero external servers):
+ *   1. chrome.storage.local / browser.storage.local (survives browser close & restarts)
+ *   2. IndexedDB mirror (istudy_vault_db) — automatic silent fallback if storage.local is wiped
+ *   3. localStorage mirror — tertiary fallback
+ *   4. Browser profile sync mirror (chrome.storage.sync / browser.storage.sync) — chunked compact backup
+ *   5. Automatic rolling Restore Points (last 15 local snapshots) for 1-click undo/recovery
+ *   6. AES-256-GCM + PBKDF2 Web Crypto encrypted backup export/import
  */
 
 (function (global) {
   "use strict";
 
   const STORAGE_KEY = "istudy_state_v1";
+  const SNAPSHOTS_KEY = "istudy_snapshots_v1";
+  const SYNC_META_KEY = "istudy_sync_meta_v1";
+  const SYNC_CHUNK_PREFIX = "istudy_sc_";
+  const MAX_SNAPSHOTS = 15;
+  const IDB_NAME = "istudy_vault_db";
+  const IDB_STORE = "kv";
 
   const DEFAULT_ROUNDS = [
-    { id: 0, label: "Pass 1", description: "Read & understand", color: "#2563EB" },
-    { id: 1, label: "Pass 2", description: "Notes & active recall", color: "#D97706" },
-    { id: 2, label: "Pass 3", description: "Practice & exercises", color: "#7C3AED" },
-    { id: 3, label: "Pass 4", description: "Final mastery review", color: "#E11D48" },
+    { id: 0, label: "1", description: "", color: "#2563EB" },
+    { id: 1, label: "2", description: "", color: "#D97706" },
+    { id: 2, label: "3", description: "", color: "#7C3AED" },
+    { id: 3, label: "4", description: "", color: "#E11D48" },
   ];
 
   const EXTRA_ROUND_PALETTE = [
-    { label: "Pass 5", description: "Timed mock drill", color: "#0891B2" },
-    { label: "Pass 6", description: "Pre-exam polish", color: "#EA580C" },
+    { label: "5", description: "", color: "#0891B2" },
+    { label: "6", description: "", color: "#EA580C" },
   ];
 
   const DEFAULT_LINKS = {
@@ -57,10 +68,10 @@
 
   function createDefaultSettings() {
     return {
-      theme: "light", // "light" (pure white) | "dark" (pure black) | "system"
+      theme: "dark", // Pure Black default
       roundsCount: 4,
       roundConfig: DEFAULT_ROUNDS.map((r) => ({ ...r })),
-      courseCircleColor: "#16A34A",
+      courseCircleColor: "#22C55E",
       showExamPercent: true,
       showMiniProgress: true,
       compactMode: false,
@@ -80,7 +91,7 @@
     const period1 = {
       id: p1Id,
       title: "Semester 1 — Midterm",
-      subtitle: "Core STEM Courses",
+      subtitle: "",
       targetDate: "",
       createdAt: daysAgo(14),
       courses: [
@@ -101,7 +112,7 @@
                 { score: 74, at: daysAgo(10) },
                 { score: 91, at: daysAgo(2) },
               ],
-              notes: "Focus on tabular method & LIATE rule.",
+              notes: "",
               createdAt: daysAgo(14),
               updatedAt: daysAgo(2),
             },
@@ -151,7 +162,7 @@
               ticks: [true, false, false, false],
               examScore: 71,
               scoreHistory: [{ score: 71, at: daysAgo(4) }],
-              notes: "Review inclined plane free-body diagrams.",
+              notes: "",
               createdAt: daysAgo(13),
               updatedAt: daysAgo(4),
             },
@@ -221,7 +232,7 @@
               ticks: [false, false, false, false],
               examScore: 54,
               scoreHistory: [{ score: 54, at: daysAgo(7) }],
-              notes: "Needs attention before midterm.",
+              notes: "",
               createdAt: daysAgo(11),
               updatedAt: daysAgo(7),
             },
@@ -243,7 +254,7 @@
     const period2 = {
       id: p2Id,
       title: "Semester 1 — Final",
-      subtitle: "Comprehensive Finals",
+      subtitle: "",
       targetDate: "",
       createdAt: daysAgo(2),
       courses: [
@@ -281,182 +292,26 @@
     };
 
     const history = [
-      {
-        id: "evt_s1",
-        at: daysAgo(9, -2),
-        periodId: p1Id,
-        periodTitle: period1.title,
-        courseId: cMath,
-        courseName: "Calculus II",
-        chapterId: "ch_calc_1",
-        chapterName: "Ch 1 — Integration by Parts",
-        type: "chapter_tick",
-        roundIndex: 0,
-      },
-      {
-        id: "evt_s2",
-        at: daysAgo(8, 1),
-        periodId: p1Id,
-        periodTitle: period1.title,
-        courseId: cMath,
-        courseName: "Calculus II",
-        chapterId: "ch_calc_2",
-        chapterName: "Ch 2 — Trigonometric Substitutions",
-        type: "chapter_tick",
-        roundIndex: 0,
-      },
-      {
-        id: "evt_s3",
-        at: daysAgo(7, -1),
-        periodId: p1Id,
-        periodTitle: period1.title,
-        courseId: cMath,
-        courseName: "Calculus II",
-        chapterId: "ch_calc_3",
-        chapterName: "Ch 3 — Partial Fractions",
-        type: "chapter_tick",
-        roundIndex: 0,
-      },
-      {
-        id: "evt_s4",
-        at: daysAgo(7, 0),
-        periodId: p1Id,
-        periodTitle: period1.title,
-        courseId: cMath,
-        courseName: "Calculus II",
-        chapterId: null,
-        chapterName: null,
-        type: "course_round_complete",
-        roundIndex: 0,
-        value: 1,
-      },
-      {
-        id: "evt_s5",
-        at: daysAgo(6, 2),
-        periodId: p1Id,
-        periodTitle: period1.title,
-        courseId: cCS,
-        courseName: "Data Structures",
-        chapterId: "ch_cs_1",
-        chapterName: "Part 1 — Arrays & Linked Lists",
-        type: "score_update",
-        value: 88,
-      },
-      {
-        id: "evt_s6",
-        at: daysAgo(5, -1),
-        periodId: p1Id,
-        periodTitle: period1.title,
-        courseId: cPhys,
-        courseName: "Classical Mechanics",
-        chapterId: "ch_phys_1",
-        chapterName: "Ch 1 — Kinematics & Vectors",
-        type: "chapter_tick",
-        roundIndex: 0,
-      },
-      {
-        id: "evt_s7",
-        at: daysAgo(4, 1),
-        periodId: p1Id,
-        periodTitle: period1.title,
-        courseId: cPhys,
-        courseName: "Classical Mechanics",
-        chapterId: "ch_phys_2",
-        chapterName: "Ch 2 — Newton's Laws & Friction",
-        type: "chapter_tick",
-        roundIndex: 0,
-      },
-      {
-        id: "evt_s8",
-        at: daysAgo(3, 0),
-        periodId: p1Id,
-        periodTitle: period1.title,
-        courseId: cPhys,
-        courseName: "Classical Mechanics",
-        chapterId: "ch_phys_3",
-        chapterName: "Ch 3 — Work, Energy & Conservation",
-        type: "chapter_tick",
-        roundIndex: 0,
-      },
-      {
-        id: "evt_s9",
-        at: daysAgo(3, 1),
-        periodId: p1Id,
-        periodTitle: period1.title,
-        courseId: cPhys,
-        courseName: "Classical Mechanics",
-        chapterId: null,
-        chapterName: null,
-        type: "course_round_complete",
-        roundIndex: 0,
-        value: 1,
-      },
-      {
-        id: "evt_s10",
-        at: daysAgo(2, -1),
-        periodId: p1Id,
-        periodTitle: period1.title,
-        courseId: cMath,
-        courseName: "Calculus II",
-        chapterId: "ch_calc_1",
-        chapterName: "Ch 1 — Integration by Parts",
-        type: "score_update",
-        value: 91,
-      },
-      {
-        id: "evt_s11",
-        at: daysAgo(2, 2),
-        periodId: p1Id,
-        periodTitle: period1.title,
-        courseId: cMath,
-        courseName: "Calculus II",
-        chapterId: null,
-        chapterName: null,
-        type: "course_round_complete",
-        roundIndex: 1,
-        value: 2,
-      },
-      {
-        id: "evt_s12",
-        at: daysAgo(1, -2),
-        periodId: p1Id,
-        periodTitle: period1.title,
-        courseId: cMath,
-        courseName: "Calculus II",
-        chapterId: "ch_calc_3",
-        chapterName: "Ch 3 — Partial Fractions",
-        type: "chapter_tick",
-        roundIndex: 3,
-      },
-      {
-        id: "evt_s13",
-        at: daysAgo(1, 0),
-        periodId: p1Id,
-        periodTitle: period1.title,
-        courseId: cMath,
-        courseName: "Calculus II",
-        chapterId: "ch_calc_3",
-        chapterName: "Ch 3 — Partial Fractions",
-        type: "score_update",
-        value: 96,
-      },
-      {
-        id: "evt_s14",
-        at: daysAgo(0, -1),
-        periodId: p2Id,
-        periodTitle: period2.title,
-        courseId: "course_final_calc",
-        courseName: "Calculus II (Finals)",
-        chapterId: "ch_fcalc_1",
-        chapterName: "Ch 4 — Infinite Series & Convergence",
-        type: "chapter_tick",
-        roundIndex: 0,
-      },
+      { id: "evt_s1", at: daysAgo(9, -2), periodId: p1Id, periodTitle: period1.title, courseId: cMath, courseName: "Calculus II", chapterId: "ch_calc_1", chapterName: "Ch 1 — Integration by Parts", type: "chapter_tick", roundIndex: 0 },
+      { id: "evt_s2", at: daysAgo(8, 1), periodId: p1Id, periodTitle: period1.title, courseId: cMath, courseName: "Calculus II", chapterId: "ch_calc_2", chapterName: "Ch 2 — Trigonometric Substitutions", type: "chapter_tick", roundIndex: 0 },
+      { id: "evt_s3", at: daysAgo(7, -1), periodId: p1Id, periodTitle: period1.title, courseId: cMath, courseName: "Calculus II", chapterId: "ch_calc_3", chapterName: "Ch 3 — Partial Fractions", type: "chapter_tick", roundIndex: 0 },
+      { id: "evt_s4", at: daysAgo(7, 0), periodId: p1Id, periodTitle: period1.title, courseId: cMath, courseName: "Calculus II", chapterId: null, chapterName: null, type: "course_round_complete", roundIndex: 0, value: 1 },
+      { id: "evt_s5", at: daysAgo(6, 2), periodId: p1Id, periodTitle: period1.title, courseId: cCS, courseName: "Data Structures", chapterId: "ch_cs_1", chapterName: "Part 1 — Arrays & Linked Lists", type: "score_update", value: 88 },
+      { id: "evt_s6", at: daysAgo(5, -1), periodId: p1Id, periodTitle: period1.title, courseId: cPhys, courseName: "Classical Mechanics", chapterId: "ch_phys_1", chapterName: "Ch 1 — Kinematics & Vectors", type: "chapter_tick", roundIndex: 0 },
+      { id: "evt_s7", at: daysAgo(4, 1), periodId: p1Id, periodTitle: period1.title, courseId: cPhys, courseName: "Classical Mechanics", chapterId: "ch_phys_2", chapterName: "Ch 2 — Newton's Laws & Friction", type: "chapter_tick", roundIndex: 0 },
+      { id: "evt_s8", at: daysAgo(3, 0), periodId: p1Id, periodTitle: period1.title, courseId: cPhys, courseName: "Classical Mechanics", chapterId: "ch_phys_3", chapterName: "Ch 3 — Work, Energy & Conservation", type: "chapter_tick", roundIndex: 0 },
+      { id: "evt_s9", at: daysAgo(3, 1), periodId: p1Id, periodTitle: period1.title, courseId: cPhys, courseName: "Classical Mechanics", chapterId: null, chapterName: null, type: "course_round_complete", roundIndex: 0, value: 1 },
+      { id: "evt_s10", at: daysAgo(2, -1), periodId: p1Id, periodTitle: period1.title, courseId: cMath, courseName: "Calculus II", chapterId: "ch_calc_1", chapterName: "Ch 1 — Integration by Parts", type: "score_update", value: 91 },
+      { id: "evt_s11", at: daysAgo(2, 2), periodId: p1Id, periodTitle: period1.title, courseId: cMath, courseName: "Calculus II", chapterId: null, chapterName: null, type: "course_round_complete", roundIndex: 1, value: 2 },
+      { id: "evt_s12", at: daysAgo(1, -2), periodId: p1Id, periodTitle: period1.title, courseId: cMath, courseName: "Calculus II", chapterId: "ch_calc_3", chapterName: "Ch 3 — Partial Fractions", type: "chapter_tick", roundIndex: 3 },
+      { id: "evt_s13", at: daysAgo(1, 0), periodId: p1Id, periodTitle: period1.title, courseId: cMath, courseName: "Calculus II", chapterId: "ch_calc_3", chapterName: "Ch 3 — Partial Fractions", type: "score_update", value: 96 },
+      { id: "evt_s14", at: daysAgo(0, -1), periodId: p2Id, periodTitle: period2.title, courseId: "course_final_calc", courseName: "Calculus II (Finals)", chapterId: "ch_fcalc_1", chapterName: "Ch 4 — Infinite Series & Convergence", type: "chapter_tick", roundIndex: 0 },
     ];
 
     return {
       version: 1,
-      isSampleData: true,
+      updatedAt: Date.now(),
+      isSampleData: false,
       settings: createDefaultSettings(),
       activePeriodId: p1Id,
       periods: [period1, period2],
@@ -468,6 +323,7 @@
     const pId = uid("period");
     return {
       version: 1,
+      updatedAt: Date.now(),
       isSampleData: false,
       settings: createDefaultSettings(),
       activePeriodId: pId,
@@ -494,7 +350,7 @@
       return {
         id,
         title: customTitle || "Semester 1 — Midterm",
-        subtitle: "Midterm Exam Cycle",
+        subtitle: "",
         targetDate: "",
         createdAt: now,
         courses: [
@@ -517,32 +373,21 @@
     if (templateKey === "certification") {
       return {
         id,
-        title: customTitle || "Certification Exam Prep",
-        subtitle: "Domain Mastery Tracker",
+        title: customTitle || "Certification Exam",
+        subtitle: "",
         targetDate: "",
         createdAt: now,
         courses: [
           {
             id: uid("course"),
-            name: "Domain 1 — Fundamentals",
+            name: "Domain 1 — Core",
             code: "D1",
             collapsed: false,
             manualTicks: makeTicks(rc, 0),
             createdAt: now,
             chapters: [
-              { id: uid("ch"), name: "Module 1.1 — Core Concepts", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
-              { id: uid("ch"), name: "Module 1.2 — Practice Lab", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
-            ],
-          },
-          {
-            id: uid("course"),
-            name: "Domain 2 — Architecture & Applied",
-            code: "D2",
-            collapsed: false,
-            manualTicks: makeTicks(rc, 0),
-            createdAt: now,
-            chapters: [
-              { id: uid("ch"), name: "Module 2.1 — Patterns", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
+              { id: uid("ch"), name: "Module 1.1", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
+              { id: uid("ch"), name: "Module 1.2", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
             ],
           },
         ],
@@ -552,32 +397,31 @@
     if (templateKey === "language") {
       return {
         id,
-        title: customTitle || "Language Mastery — Level 1",
-        subtitle: "Grammar, Vocab & Reading",
+        title: customTitle || "Language — Level 1",
+        subtitle: "",
         targetDate: "",
         createdAt: now,
         courses: [
           {
             id: uid("course"),
-            name: "Grammar & Syntax",
+            name: "Grammar",
             code: "GRAM",
             collapsed: false,
             manualTicks: makeTicks(rc, 0),
             createdAt: now,
             chapters: [
-              { id: uid("ch"), name: "Unit 1 — Tenses & Verbs", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
-              { id: uid("ch"), name: "Unit 2 — Sentence Structure", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
+              { id: uid("ch"), name: "Unit 1", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
             ],
           },
           {
             id: uid("course"),
-            name: "Vocabulary & Listening",
+            name: "Vocabulary",
             code: "VOCAB",
             collapsed: false,
             manualTicks: makeTicks(rc, 0),
             createdAt: now,
             chapters: [
-              { id: uid("ch"), name: "Deck 1 — Core 500 Words", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
+              { id: uid("ch"), name: "Deck 1", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
             ],
           },
         ],
@@ -587,43 +431,31 @@
     if (templateKey === "interview") {
       return {
         id,
-        title: customTitle || "Technical Interview Prep",
-        subtitle: "DSA & System Design",
+        title: customTitle || "Interview Prep",
+        subtitle: "",
         targetDate: "",
         createdAt: now,
         courses: [
           {
             id: uid("course"),
-            name: "Algorithms & DSA",
+            name: "Algorithms",
             code: "DSA",
             collapsed: false,
             manualTicks: makeTicks(rc, 0),
             createdAt: now,
             chapters: [
-              { id: uid("ch"), name: "Two Pointers & Sliding Window", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
-              { id: uid("ch"), name: "Trees, Graphs & BFS/DFS", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
+              { id: uid("ch"), name: "Arrays & Two Pointers", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
+              { id: uid("ch"), name: "Trees & Graphs", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
               { id: uid("ch"), name: "Dynamic Programming", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
-            ],
-          },
-          {
-            id: uid("course"),
-            name: "System Design",
-            code: "SYS",
-            collapsed: false,
-            manualTicks: makeTicks(rc, 0),
-            createdAt: now,
-            chapters: [
-              { id: uid("ch"), name: "Caching, Sharding & Queues", ticks: makeTicks(rc, 0), examScore: null, scoreHistory: [], notes: "", createdAt: now, updatedAt: now },
             ],
           },
         ],
       };
     }
 
-    // Blank period
     return {
       id,
-      title: customTitle || "New Study Period",
+      title: customTitle || "New Period",
       subtitle: "",
       targetDate: "",
       createdAt: now,
@@ -649,7 +481,7 @@
     const sourceCfg = Array.isArray(settings.roundConfig) ? settings.roundConfig : DEFAULT_ROUNDS;
     for (let i = 0; i < roundsCount; i++) {
       const fallback = DEFAULT_ROUNDS[i] || EXTRA_ROUND_PALETTE[i - 4] || {
-        label: `Pass ${i + 1}`,
+        label: String(i + 1),
         description: "",
         color: "#52525B",
       };
@@ -670,7 +502,7 @@
 
     periods = periods.map((p) => ({
       id: p.id || uid("period"),
-      title: String(p.title || "Untitled Period"),
+      title: String(p.title || "Untitled"),
       subtitle: String(p.subtitle || ""),
       targetDate: String(p.targetDate || ""),
       createdAt: Number(p.createdAt) || Date.now(),
@@ -718,7 +550,8 @@
 
     return {
       version: 1,
-      isSampleData: Boolean(raw.isSampleData),
+      updatedAt: Number(raw.updatedAt) || Date.now(),
+      isSampleData: false,
       settings,
       activePeriodId,
       periods,
@@ -726,72 +559,465 @@
     };
   }
 
-  function getExtensionStorage() {
-    if (typeof browser !== "undefined" && browser.storage && browser.storage.local) {
-      return { type: "promise", area: browser.storage.local };
+  /* ========================================================================
+     MULTI-LAYER STORAGE BACKENDS (extension.local, IndexedDB, localStorage, sync)
+     ======================================================================== */
+
+  function getExtArea(areaName) {
+    if (typeof browser !== "undefined" && browser.storage && browser.storage[areaName]) {
+      return { type: "promise", area: browser.storage[areaName] };
     }
-    if (typeof chrome !== "undefined" && chrome.storage && chrome.storage.local) {
-      return { type: "chrome", area: chrome.storage.local };
+    if (typeof chrome !== "undefined" && chrome.storage && chrome.storage[areaName]) {
+      return { type: "chrome", area: chrome.storage[areaName] };
     }
     return null;
   }
 
-  async function loadState() {
-    const ext = getExtensionStorage();
-    if (ext) {
-      try {
-        if (ext.type === "promise") {
-          const res = await ext.area.get(STORAGE_KEY);
-          return normalizeState(res && res[STORAGE_KEY]);
-        }
-        return await new Promise((resolve) => {
-          ext.area.get([STORAGE_KEY], (res) => {
-            resolve(normalizeState(res && res[STORAGE_KEY]));
-          });
-        });
-      } catch {
-        // Fallback to localStorage below
-      }
-    }
-
+  async function extGet(areaObj, keys) {
+    if (!areaObj) return null;
     try {
-      const raw = global.localStorage.getItem(STORAGE_KEY);
-      return normalizeState(raw ? JSON.parse(raw) : null);
+      if (areaObj.type === "promise") {
+        return await areaObj.area.get(keys);
+      }
+      return await new Promise((resolve) => {
+        areaObj.area.get(keys, (res) => {
+          if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.lastError) {
+            resolve(null);
+          } else {
+            resolve(res || null);
+          }
+        });
+      });
     } catch {
-      return createSampleState();
+      return null;
     }
   }
 
-  async function saveState(state) {
-    const normalized = normalizeState(state);
-    const ext = getExtensionStorage();
-    if (ext) {
-      try {
-        if (ext.type === "promise") {
-          await ext.area.set({ [STORAGE_KEY]: normalized });
-          return normalized;
-        }
-        await new Promise((resolve) => {
-          ext.area.set({ [STORAGE_KEY]: normalized }, () => resolve());
+  async function extSet(areaObj, obj) {
+    if (!areaObj) return false;
+    try {
+      if (areaObj.type === "promise") {
+        await areaObj.area.set(obj);
+        return true;
+      }
+      return await new Promise((resolve) => {
+        areaObj.area.set(obj, () => {
+          resolve(!(typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.lastError));
         });
-        return normalized;
+      });
+    } catch {
+      return false;
+    }
+  }
+
+  // IndexedDB Vault Mirror (survives extension storage hiccups / web preview cache quirks)
+  function openIDB() {
+    return new Promise((resolve) => {
+      if (typeof indexedDB === "undefined") return resolve(null);
+      try {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(IDB_STORE)) {
+            db.createObjectStore(IDB_STORE);
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
       } catch {
-        // Fall through
+        resolve(null);
+      }
+    });
+  }
+
+  async function idbGet(key) {
+    const db = await openIDB();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, "readonly");
+        const req = tx.objectStore(IDB_STORE).get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  async function idbSet(key, value) {
+    const db = await openIDB();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(IDB_STORE, "readwrite");
+        tx.objectStore(IDB_STORE).put(value, key);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  // Compact Browser Profile Sync Mirror (chunked for 8KB/item chrome.storage.sync limit)
+  async function writeSyncMirror(state) {
+    const syncArea = getExtArea("sync");
+    if (!syncArea) return false;
+    try {
+      const compact = {
+        v: 1,
+        updatedAt: state.updatedAt,
+        activePeriodId: state.activePeriodId,
+        settings: state.settings,
+        periods: state.periods,
+        history: (state.history || []).slice(-120),
+      };
+      const serialized = JSON.stringify(compact);
+      if (serialized.length > 76000) {
+        // Trim history if large so courses & chapters ALWAYS fit
+        compact.history = [];
+      }
+      const finalStr = JSON.stringify(compact);
+      if (finalStr.length > 82000) return false;
+
+      const chunkSize = 6800;
+      const chunks = [];
+      for (let i = 0; i < finalStr.length; i += chunkSize) {
+        chunks.push(finalStr.slice(i, i + chunkSize));
+      }
+      const payload = {
+        [SYNC_META_KEY]: { count: chunks.length, updatedAt: state.updatedAt },
+      };
+      for (let i = 0; i < chunks.length; i++) {
+        payload[SYNC_CHUNK_PREFIX + i] = chunks[i];
+      }
+      return await extSet(syncArea, payload);
+    } catch {
+      return false;
+    }
+  }
+
+  async function readSyncMirror() {
+    const syncArea = getExtArea("sync");
+    if (!syncArea) return null;
+    try {
+      const metaRes = await extGet(syncArea, [SYNC_META_KEY]);
+      const meta = metaRes && metaRes[SYNC_META_KEY];
+      if (!meta || !meta.count) return null;
+      const keys = [];
+      for (let i = 0; i < meta.count; i++) keys.push(SYNC_CHUNK_PREFIX + i);
+      const chunksRes = await extGet(syncArea, keys);
+      if (!chunksRes) return null;
+      let joined = "";
+      for (let i = 0; i < meta.count; i++) {
+        if (typeof chunksRes[SYNC_CHUNK_PREFIX + i] !== "string") return null;
+        joined += chunksRes[SYNC_CHUNK_PREFIX + i];
+      }
+      return JSON.parse(joined);
+    } catch {
+      return null;
+    }
+  }
+
+  function lsGet(key) {
+    try {
+      const raw = global.localStorage.getItem(key);
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  function lsSet(key, val) {
+    try {
+      global.localStorage.setItem(key, JSON.stringify(val));
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /* ========================================================================
+     AUTOMATIC ROLLING RESTORE POINTS (SNAPSHOTS)
+     ======================================================================== */
+
+  function summarizeState(state) {
+    const periodsCount = (state.periods || []).length;
+    let coursesCount = 0;
+    let chaptersCount = 0;
+    let ticksCount = 0;
+    for (const p of state.periods || []) {
+      coursesCount += (p.courses || []).length;
+      for (const c of p.courses || []) {
+        chaptersCount += (c.chapters || []).length;
+        for (const ch of c.chapters || []) {
+          ticksCount += (ch.ticks || []).filter(Boolean).length;
+        }
       }
     }
+    return { periodsCount, coursesCount, chaptersCount, ticksCount };
+  }
 
-    try {
-      global.localStorage.setItem(STORAGE_KEY, JSON.stringify(normalized));
-    } catch {
-      // Ignore storage quota errors in restricted frames
+  async function loadSnapshots() {
+    const localArea = getExtArea("local");
+    let snaps = null;
+    if (localArea) {
+      const res = await extGet(localArea, [SNAPSHOTS_KEY]);
+      if (res && Array.isArray(res[SNAPSHOTS_KEY])) snaps = res[SNAPSHOTS_KEY];
     }
+    if (!snaps) {
+      const fromIdb = await idbGet(SNAPSHOTS_KEY);
+      if (Array.isArray(fromIdb)) snaps = fromIdb;
+    }
+    if (!snaps) {
+      const fromLs = lsGet(SNAPSHOTS_KEY);
+      if (Array.isArray(fromLs)) snaps = fromLs;
+    }
+    return Array.isArray(snaps) ? snaps : [];
+  }
+
+  async function saveSnapshot(state, reason) {
+    if (!state || !Array.isArray(state.periods)) return;
+    const snaps = await loadSnapshots();
+    const summary = summarizeState(state);
+    const now = Date.now();
+
+    // Avoid spamming duplicate auto-snapshots within 3 minutes unless explicit/destructive
+    const latest = snaps[0];
+    if (
+      reason === "auto" &&
+      latest &&
+      now - latest.at < 180000 &&
+      latest.summary.ticksCount === summary.ticksCount &&
+      latest.summary.coursesCount === summary.coursesCount &&
+      latest.summary.chaptersCount === summary.chaptersCount
+    ) {
+      return snaps;
+    }
+
+    const snap = {
+      id: uid("snap"),
+      at: now,
+      reason: reason || "auto",
+      summary,
+      data: JSON.parse(JSON.stringify(state)),
+    };
+
+    const next = [snap, ...snaps].slice(0, MAX_SNAPSHOTS);
+    const localArea = getExtArea("local");
+    if (localArea) await extSet(localArea, { [SNAPSHOTS_KEY]: next });
+    await idbSet(SNAPSHOTS_KEY, next);
+    lsSet(SNAPSHOTS_KEY, next);
+    return next;
+  }
+
+  async function restoreSnapshotById(snapId) {
+    const snaps = await loadSnapshots();
+    const found = snaps.find((s) => s.id === snapId);
+    if (!found || !found.data) throw new Error("Restore point not found.");
+    const restored = normalizeState(found.data);
+    restored.updatedAt = Date.now();
+    await saveState(restored, { skipAutoSnapshot: true });
+    return restored;
+  }
+
+  /* ========================================================================
+     LOAD & SAVE WITH AUTOMATIC MULTI-LAYER RECOVERY
+     ======================================================================== */
+
+  let lastRecoverySource = null;
+
+  function getLastRecoverySource() {
+    return lastRecoverySource;
+  }
+
+  async function loadState() {
+    lastRecoverySource = null;
+    const localArea = getExtArea("local");
+
+    // 1. Primary: chrome.storage.local / browser.storage.local
+    let primary = null;
+    if (localArea) {
+      const res = await extGet(localArea, [STORAGE_KEY]);
+      if (res && res[STORAGE_KEY]) primary = res[STORAGE_KEY];
+    }
+
+    // 2. Fallback: IndexedDB mirror
+    const fromIdb = await idbGet(STORAGE_KEY);
+    // 3. Fallback: localStorage mirror
+    const fromLs = lsGet(STORAGE_KEY);
+
+    // Pick the freshest valid local record
+    const candidates = [
+      primary ? { src: "local", data: primary } : null,
+      fromIdb ? { src: "indexeddb", data: fromIdb } : null,
+      fromLs ? { src: "localStorage", data: fromLs } : null,
+    ].filter((c) => c && c.data && Array.isArray(c.data.periods));
+
+    if (candidates.length > 0) {
+      candidates.sort((a, b) => (Number(b.data.updatedAt) || 0) - (Number(a.data.updatedAt) || 0));
+      const winner = candidates[0];
+      const normalized = normalizeState(winner.data);
+
+      // Self-heal any missing mirror silently
+      if (!primary && localArea) {
+        lastRecoverySource = winner.src;
+        await extSet(localArea, { [STORAGE_KEY]: normalized });
+      }
+      if (!fromIdb) await idbSet(STORAGE_KEY, normalized);
+      if (!fromLs) lsSet(STORAGE_KEY, normalized);
+      return normalized;
+    }
+
+    // 4. Fallback: Browser Profile Sync (e.g. reinstalled extension or new device with same browser profile)
+    const fromSync = await readSyncMirror();
+    if (fromSync && Array.isArray(fromSync.periods)) {
+      const normalized = normalizeState(fromSync);
+      lastRecoverySource = "browser-sync";
+      await saveState(normalized, { snapshotReason: "recovered" });
+      return normalized;
+    }
+
+    // 5. Fallback: Most recent local snapshot if main key was somehow cleared
+    const snaps = await loadSnapshots();
+    if (snaps.length > 0 && snaps[0].data && Array.isArray(snaps[0].data.periods)) {
+      const normalized = normalizeState(snaps[0].data);
+      lastRecoverySource = "snapshot";
+      await saveState(normalized, { skipAutoSnapshot: true });
+      return normalized;
+    }
+
+    // Fresh first-time launch
+    const initial = createSampleState();
+    await saveState(initial, { snapshotReason: "initial" });
+    return initial;
+  }
+
+  let syncTimer = null;
+
+  async function saveState(state, opts) {
+    const normalized = normalizeState(state);
+    normalized.updatedAt = Date.now();
+
+    const localArea = getExtArea("local");
+    if (localArea) {
+      await extSet(localArea, { [STORAGE_KEY]: normalized });
+    }
+    // Always mirror to IndexedDB + localStorage for crash/close durability
+    await idbSet(STORAGE_KEY, normalized);
+    lsSet(STORAGE_KEY, normalized);
+
+    // Debounced browser profile sync mirror
+    if (syncTimer) clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => {
+      writeSyncMirror(normalized);
+    }, 600);
+
+    // Rolling local auto-snapshot
+    if (!opts || !opts.skipAutoSnapshot) {
+      saveSnapshot(normalized, (opts && opts.snapshotReason) || "auto").catch(() => {});
+    }
+
     return normalized;
+  }
+
+  function flushSyncNow(state) {
+    if (!state) return;
+    const normalized = normalizeState(state);
+    normalized.updatedAt = Date.now();
+    lsSet(STORAGE_KEY, normalized);
+    idbSet(STORAGE_KEY, normalized).catch(() => {});
+    const localArea = getExtArea("local");
+    if (localArea) extSet(localArea, { [STORAGE_KEY]: normalized }).catch(() => {});
+    writeSyncMirror(normalized).catch(() => {});
+  }
+
+  /* ========================================================================
+     SECURE AES-256-GCM ENCRYPTED BACKUPS (Web Crypto API, 0 dependencies)
+     ======================================================================== */
+
+  function bytesToBase64(bytes) {
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin);
+  }
+
+  function base64ToBytes(b64) {
+    const bin = atob(b64);
+    const out = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+    return out;
+  }
+
+  async function deriveAesKey(passphrase, saltBytes) {
+    const enc = new TextEncoder();
+    const keyMaterial = await crypto.subtle.importKey(
+      "raw",
+      enc.encode(passphrase),
+      "PBKDF2",
+      false,
+      ["deriveKey"]
+    );
+    return crypto.subtle.deriveKey(
+      {
+        name: "PBKDF2",
+        salt: saltBytes,
+        iterations: 150000,
+        hash: "SHA-256",
+      },
+      keyMaterial,
+      { name: "AES-GCM", length: 256 },
+      false,
+      ["encrypt", "decrypt"]
+    );
+  }
+
+  async function encryptBackup(state, passphrase) {
+    if (!passphrase || passphrase.length < 4) {
+      throw new Error("Passphrase must be at least 4 characters.");
+    }
+    const salt = crypto.getRandomValues(new Uint8Array(16));
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const key = await deriveAesKey(passphrase, salt);
+    const plain = new TextEncoder().encode(JSON.stringify(state));
+    const cipherBuf = await crypto.subtle.encrypt({ name: "AES-GCM", iv }, key, plain);
+    return JSON.stringify(
+      {
+        app: "iStudy",
+        encrypted: true,
+        alg: "AES-256-GCM",
+        kdf: "PBKDF2-SHA256",
+        iter: 150000,
+        salt: bytesToBase64(salt),
+        iv: bytesToBase64(iv),
+        ciphertext: bytesToBase64(new Uint8Array(cipherBuf)),
+        exportedAt: new Date().toISOString(),
+      },
+      null,
+      2
+    );
+  }
+
+  async function decryptBackup(payloadObj, passphrase) {
+    const salt = base64ToBytes(payloadObj.salt);
+    const iv = base64ToBytes(payloadObj.iv);
+    const cipher = base64ToBytes(payloadObj.ciphertext);
+    const key = await deriveAesKey(passphrase, salt);
+    try {
+      const plainBuf = await crypto.subtle.decrypt({ name: "AES-GCM", iv }, key, cipher);
+      const parsed = JSON.parse(new TextDecoder().decode(plainBuf));
+      return normalizeState(parsed);
+    } catch {
+      throw new Error("Wrong passphrase or corrupted backup.");
+    }
   }
 
   function exportStateJSON(state) {
     return JSON.stringify(
       {
         app: "iStudy",
+        encrypted: false,
         exportedAt: new Date().toISOString(),
         data: state,
       },
@@ -800,15 +1026,18 @@
     );
   }
 
-  function parseImportedJSON(text) {
+  async function parseImportedFile(text, askPassphraseFn) {
     const parsed = JSON.parse(text);
+    if (parsed && parsed.encrypted === true && parsed.ciphertext) {
+      const pass = askPassphraseFn ? askPassphraseFn() : null;
+      if (!pass) throw new Error("Passphrase required.");
+      return await decryptBackup(parsed, pass);
+    }
     const candidate = parsed && parsed.data && parsed.data.periods ? parsed.data : parsed;
     if (!candidate || !Array.isArray(candidate.periods)) {
-      throw new Error("Invalid iStudy backup file.");
+      throw new Error("Invalid backup file.");
     }
-    const normalized = normalizeState(candidate);
-    normalized.isSampleData = false;
-    return normalized;
+    return normalizeState(candidate);
   }
 
   function escapeCSV(val) {
@@ -827,19 +1056,19 @@
     for (let i = 0; i < rc; i++) {
       header.push(state.settings.roundConfig[i].label);
     }
-    header.push("Passes Completed", "Exam Score (%)", "Notes");
+    header.push("Passes", "Exam %", "Notes");
 
     const rows = [header.map(escapeCSV).join(",")];
     for (const course of period.courses) {
       if (course.chapters.length === 0) {
-        const row = [period.title, course.name, course.code, "(No chapters)"];
-        for (let i = 0; i < rc; i++) row.push(course.manualTicks[i] ? "Yes" : "No");
+        const row = [period.title, course.name, course.code, ""];
+        for (let i = 0; i < rc; i++) row.push(course.manualTicks[i] ? "1" : "0");
         row.push(course.manualTicks.filter(Boolean).length, "", "");
         rows.push(row.map(escapeCSV).join(","));
       } else {
         for (const ch of course.chapters) {
           const row = [period.title, course.name, course.code, ch.name];
-          for (let i = 0; i < rc; i++) row.push(ch.ticks[i] ? "Yes" : "No");
+          for (let i = 0; i < rc; i++) row.push(ch.ticks[i] ? "1" : "0");
           row.push(
             ch.ticks.filter(Boolean).length,
             ch.examScore != null ? ch.examScore : "",
@@ -865,8 +1094,23 @@
     normalizeState,
     loadState,
     saveState,
+    flushSyncNow,
+    loadSnapshots,
+    saveSnapshot,
+    restoreSnapshotById,
+    getLastRecoverySource,
+    encryptBackup,
+    decryptBackup,
     exportStateJSON,
-    parseImportedJSON,
+    parseImportedFile,
+    parseImportedJSON: (text) => {
+      const parsed = JSON.parse(text);
+      const candidate = parsed && parsed.data && parsed.data.periods ? parsed.data : parsed;
+      if (!candidate || !Array.isArray(candidate.periods)) {
+        throw new Error("Invalid backup file.");
+      }
+      return normalizeState(candidate);
+    },
     exportPeriodCSV,
   };
 })(typeof window !== "undefined" ? window : globalThis);

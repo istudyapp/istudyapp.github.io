@@ -1480,6 +1480,54 @@ a {
   gap: 5px;
 }
 
+.footer-vault-btn {
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  border-radius: 4px;
+  color: var(--ink-muted);
+}
+
+.footer-vault-btn:hover {
+  color: var(--ink);
+  background: var(--bg-elevated);
+}
+
+.snapshot-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 180px;
+  overflow-y: auto;
+}
+
+.snapshot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+}
+
+.snapshot-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.snapshot-time {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.snapshot-sub {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+}
+
 .local-dot {
   width: 6px;
   height: 6px;

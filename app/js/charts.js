@@ -19,7 +19,7 @@
    */
   function renderCourseComparisonBars(courseStats, roundsCount) {
     if (!courseStats || courseStats.length === 0) {
-      return `<div class="empty-inline">Add courses to see study comparison bars.</div>`;
+      return `<div class="empty-inline">—</div>`;
     }
 
     const sorted = [...courseStats].sort((a, b) => {

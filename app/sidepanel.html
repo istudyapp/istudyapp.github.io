@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>iStudy — Course &amp; Chapter Study Tracker</title>
+  <title>iStudy</title>
   <link rel="icon" type="image/svg+xml" href="icons/icon.svg" />
   <link rel="stylesheet" href="sidepanel.css" />
 </head>
@@ -21,29 +21,29 @@
         </div>
 
         <div class="topbar-actions">
-          <button id="btn-theme" class="icon-btn" type="button" title="Toggle Pure White / Pure Black theme" aria-label="Toggle theme">
+          <button id="btn-theme" class="icon-btn" type="button" aria-label="Theme">
             <svg class="icon-sun" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
             <svg class="icon-moon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
           </button>
-          <button id="btn-settings" class="icon-btn" type="button" title="Customize &amp; Settings" aria-label="Settings">
+          <button id="btn-settings" class="icon-btn" type="button" aria-label="Settings">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
           </button>
         </div>
       </div>
 
-      <!-- Period / Term Selector Bar -->
+      <!-- Period Selector Bar -->
       <div class="period-bar">
         <div class="period-select-wrap">
-          <select id="period-select" class="period-select" aria-label="Active study period"></select>
+          <select id="period-select" class="period-select" aria-label="Study period"></select>
         </div>
-        <button id="btn-manage-periods" class="pill-btn" type="button" title="Manage or create study periods (Midterm, Final, Certs...)">
+        <button id="btn-manage-periods" class="pill-btn" type="button">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
           <span>Period</span>
         </button>
       </div>
 
       <!-- Navigation Tabs -->
-      <nav class="nav-tabs" role="tablist" aria-label="iStudy sections">
+      <nav class="nav-tabs" role="tablist">
         <button class="nav-tab is-active" data-tab="study" role="tab" aria-selected="true" type="button">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/></svg>
           <span>Courses</span>
@@ -59,30 +59,19 @@
       </nav>
     </header>
 
-    <!-- Sample Data Banner (hidden once dismissed/cleared) -->
-    <div id="sample-banner" class="sample-banner" hidden>
-      <div class="sample-banner-text">
-        <strong>Demo workspace</strong> — try ticking circles, or clear to add your own courses.
-      </div>
-      <div class="sample-banner-actions">
-        <button id="btn-clear-sample" class="btn-xs btn-solid" type="button">Start Fresh</button>
-        <button id="btn-dismiss-sample" class="btn-xs btn-ghost" type="button" title="Keep editing this workspace">Keep</button>
-      </div>
-    </div>
-
     <!-- Main Scrollable Viewport -->
     <main id="main-content" class="main-content" tabindex="-1">
-      <!-- Views rendered dynamically by app.js -->
       <section id="view-study" class="view-pane is-active"></section>
       <section id="view-data" class="view-pane" hidden></section>
       <section id="view-history" class="view-pane" hidden></section>
     </main>
 
-    <!-- Subtle Local-First Footer -->
+    <!-- Minimal Footer -->
     <footer class="app-footer">
-      <span class="footer-status" title="All data is stored locally in your browser. No account required.">
-        <span class="local-dot"></span> Local only
-      </span>
+      <button id="btn-footer-vault" class="footer-status footer-vault-btn" type="button">
+        <span class="local-dot"></span>
+        <span>Saved</span>
+      </button>
       <div class="footer-links">
         <a id="link-privacy" href="https://istudyapp.github.io/privacy.html" target="_blank" rel="noopener noreferrer">Privacy</a>
         <span>·</span>
@@ -101,8 +90,8 @@
   <!-- Toast Notification -->
   <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-  <!-- Hidden file input for JSON Backup import -->
-  <input id="import-file-input" type="file" accept="application/json,.json" hidden />
+  <!-- Hidden file input for Backup / JSON import -->
+  <input id="import-file-input" type="file" accept=".istudy,.json,application/json" hidden />
 
   <script src="js/storage.js"></script>
   <script src="js/logic.js"></script>

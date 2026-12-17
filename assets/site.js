@@ -26,7 +26,7 @@
     }
   })();
 
-  applyTheme(saved === "dark" ? "dark" : "light");
+  applyTheme(saved === "light" ? "light" : "dark");
 
   const themeBtn = document.getElementById("site-theme-toggle");
   if (themeBtn) {
