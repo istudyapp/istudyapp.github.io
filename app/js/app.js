@@ -55,6 +55,7 @@
   const vibePillsEl = document.getElementById("vibe-pills");
   const vibeSoundBtn = document.getElementById("btn-vibe-sound");
   const vibeVolInput = document.getElementById("vibe-volume");
+  const vibeFileInput = document.getElementById("vibe-file-input");
   let timerIntervalId = null;
   let timerDrawerOpen = false;
   let vibeBarOpen = false;
@@ -66,12 +67,23 @@
   let ambientNodes = [];
   let ambientActiveMode = "off";
 
-  // Offline Procedural Crackling Fireplace Sound Engine (3-layer Web Audio)
+  // Study Vibe Catalog (Hosted on istudyapp.github.io/vibes/ -> Downloaded Once -> Cached in IndexedDB)
+  const VIBE_CATALOG = {
+    fireplace: { id: "fireplace", label: "🔥 Fire", file: "fireplace.mp4" },
+    rain: { id: "rain", label: "🌧 Rain", file: "rain.mp4" },
+    snow: { id: "snow", label: "❄️ Snow", file: "snow.mp4" },
+  };
+  let cachedVibeIds = new Set();
+  let vibeDownloadProgress = new Map(); // vibeId -> 0..100
+  let activeVibeObjectUrl = null;
+  let activeVibeLoadedId = null;
+
+  // Offline Procedural Vibe Sound Engine (Fireplace / Rain / Snow / Custom)
   let fireCtx = null;
   let fireMasterGain = null;
   let fireNodes = [];
   let fireCrackleTimer = null;
-  let fireSoundActive = false;
+  let fireSoundMode = "none";
 
   // Fluid Water Tank Physics Engine (1D shallow-water springs + dual swells + bubbles)
   const WATER_COLS = 44;
@@ -147,10 +159,24 @@
   }
 
   /* ========================================================================
-     STUDY VIBE (FULL-SCREEN FIREPLACE VIDEO + PROCEDURAL CRACKLING FIRE AUDIO)
+     STUDY VIBES (GITHUB CDN DOWNLOAD-ONCE -> INDEXEDDB OFFLINE + AUDIO)
      ======================================================================== */
 
-  function stopFireSound(immediate) {
+  function getVibeRemoteUrl(vibeId) {
+    const entry = VIBE_CATALOG[vibeId];
+    if (!entry) return null;
+    if (
+      location.protocol.startsWith("http") &&
+      (location.hostname === "localhost" ||
+        location.hostname === "127.0.0.1" ||
+        location.hostname === "istudyapp.github.io")
+    ) {
+      return `../vibes/${entry.file}`;
+    }
+    return `https://istudyapp.github.io/vibes/${entry.file}`;
+  }
+
+  function stopVibeSound(immediate) {
     if (fireCrackleTimer) {
       clearTimeout(fireCrackleTimer);
       fireCrackleTimer = null;
@@ -161,7 +187,7 @@
     fireCtx = null;
     fireMasterGain = null;
     fireNodes = [];
-    fireSoundActive = false;
+    fireSoundMode = "none";
 
     if (!oldCtx) return;
     try {
@@ -184,10 +210,10 @@
   }
 
   function scheduleFireCrackle() {
-    if (!fireCtx || !fireMasterGain || !fireSoundActive) return;
+    if (!fireCtx || !fireMasterGain || fireSoundMode !== "fireplace") return;
     const delay = 75 + Math.random() * 440;
     fireCrackleTimer = setTimeout(() => {
-      if (!fireCtx || !fireMasterGain || !fireSoundActive) return;
+      if (!fireCtx || !fireMasterGain || fireSoundMode !== "fireplace") return;
       try {
         const ctx = fireCtx;
         const now = ctx.currentTime;
@@ -238,20 +264,24 @@
     }, delay);
   }
 
-  function startFireSound(volume) {
-    if (fireSoundActive && fireCtx && fireMasterGain) {
-      setFireVolume(volume);
+  function startVibeSound(mode, volume) {
+    if (!mode || mode === "none") {
+      stopVibeSound(false);
+      return;
+    }
+    if (fireSoundMode === mode && fireCtx && fireMasterGain) {
+      setVibeVolume(volume);
       if (fireCtx.state === "suspended") fireCtx.resume().catch(() => {});
       return;
     }
-    stopFireSound(true);
+    stopVibeSound(true);
 
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return;
       const ctx = new AudioCtx();
       const master = ctx.createGain();
-      const targetVol = Math.max(0.01, Math.min(0.85, (volume != null ? volume : 0.55) * 0.65));
+      const targetVol = Math.max(0.01, Math.min(0.85, (volume != null ? volume : 0.55) * 0.62));
       const now = ctx.currentTime;
       master.gain.setValueAtTime(0.0001, now);
       master.gain.linearRampToValueAtTime(targetVol, now + 0.4);
@@ -259,121 +289,299 @@
 
       const nodes = [];
 
-      // Layer 1: Deep hearth flame roar with warm organic flicker
-      const roarSrc = ctx.createBufferSource();
-      roarSrc.buffer = createNoiseBuffer(ctx, "brown");
-      roarSrc.loop = true;
+      if (mode === "fireplace") {
+        // 3-layer Wood Fireplace: warm hearth roar + ember simmer + stereo crackles
+        const roarSrc = ctx.createBufferSource();
+        roarSrc.buffer = createNoiseBuffer(ctx, "brown");
+        roarSrc.loop = true;
 
-      const roarLP = ctx.createBiquadFilter();
-      roarLP.type = "lowpass";
-      roarLP.frequency.value = 185;
-      roarLP.Q.value = 0.8;
+        const roarLP = ctx.createBiquadFilter();
+        roarLP.type = "lowpass";
+        roarLP.frequency.value = 185;
+        roarLP.Q.value = 0.8;
 
-      const roarGain = ctx.createGain();
-      roarGain.gain.value = 0.78;
+        const roarGain = ctx.createGain();
+        roarGain.gain.value = 0.78;
 
-      const lfo1 = ctx.createOscillator();
-      lfo1.type = "sine";
-      lfo1.frequency.value = 0.21;
-      const lfo1Depth = ctx.createGain();
-      lfo1Depth.gain.value = 48;
-      lfo1.connect(lfo1Depth);
-      lfo1Depth.connect(roarLP.frequency);
+        const lfo1 = ctx.createOscillator();
+        lfo1.type = "sine";
+        lfo1.frequency.value = 0.21;
+        const lfo1Depth = ctx.createGain();
+        lfo1Depth.gain.value = 48;
+        lfo1.connect(lfo1Depth);
+        lfo1Depth.connect(roarLP.frequency);
 
-      const lfo2 = ctx.createOscillator();
-      lfo2.type = "sine";
-      lfo2.frequency.value = 0.37;
-      const lfo2Depth = ctx.createGain();
-      lfo2Depth.gain.value = 0.14;
-      lfo2.connect(lfo2Depth);
-      lfo2Depth.connect(roarGain.gain);
+        const lfo2 = ctx.createOscillator();
+        lfo2.type = "sine";
+        lfo2.frequency.value = 0.37;
+        const lfo2Depth = ctx.createGain();
+        lfo2Depth.gain.value = 0.14;
+        lfo2.connect(lfo2Depth);
+        lfo2Depth.connect(roarGain.gain);
 
-      roarSrc.connect(roarLP);
-      roarLP.connect(roarGain);
-      roarGain.connect(master);
-      roarSrc.start(now);
-      lfo1.start(now);
-      lfo2.start(now);
-      nodes.push(roarSrc, lfo1, lfo2);
+        roarSrc.connect(roarLP);
+        roarLP.connect(roarGain);
+        roarGain.connect(master);
+        roarSrc.start(now);
+        lfo1.start(now);
+        lfo2.start(now);
+        nodes.push(roarSrc, lfo1, lfo2);
 
-      // Layer 2: Soft ember bed hiss / wood simmer
-      const hissSrc = ctx.createBufferSource();
-      hissSrc.buffer = createNoiseBuffer(ctx, "pink");
-      hissSrc.loop = true;
+        const hissSrc = ctx.createBufferSource();
+        hissSrc.buffer = createNoiseBuffer(ctx, "pink");
+        hissSrc.loop = true;
 
-      const hissBP = ctx.createBiquadFilter();
-      hissBP.type = "bandpass";
-      hissBP.frequency.value = 1050;
-      hissBP.Q.value = 0.7;
+        const hissBP = ctx.createBiquadFilter();
+        hissBP.type = "bandpass";
+        hissBP.frequency.value = 1050;
+        hissBP.Q.value = 0.7;
 
-      const hissGain = ctx.createGain();
-      hissGain.gain.value = 0.18;
+        const hissGain = ctx.createGain();
+        hissGain.gain.value = 0.18;
 
-      hissSrc.connect(hissBP);
-      hissBP.connect(hissGain);
-      hissGain.connect(master);
-      hissSrc.start(now);
-      nodes.push(hissSrc);
+        hissSrc.connect(hissBP);
+        hissBP.connect(hissGain);
+        hissGain.connect(master);
+        hissSrc.start(now);
+        nodes.push(hissSrc);
+      } else if (mode === "rain") {
+        // Steady rain on window glass
+        const src = ctx.createBufferSource();
+        src.buffer = createNoiseBuffer(ctx, "pink");
+        src.loop = true;
+
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 1180;
+        bp.Q.value = 0.44;
+
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 3400;
+
+        const lfo = ctx.createOscillator();
+        lfo.frequency.value = 0.14;
+        const lfoDepth = ctx.createGain();
+        lfoDepth.gain.value = 170;
+        lfo.connect(lfoDepth);
+        lfoDepth.connect(bp.frequency);
+
+        src.connect(bp);
+        bp.connect(lp);
+        lp.connect(master);
+        src.start(now);
+        lfo.start(now);
+        nodes.push(src, lfo);
+      } else if (mode === "snow") {
+        // Soft winter wind whisper & hushed snowfall breeze
+        const src = ctx.createBufferSource();
+        src.buffer = createNoiseBuffer(ctx, "pink");
+        src.loop = true;
+
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 380;
+        bp.Q.value = 1.8;
+
+        const breezeGain = ctx.createGain();
+        breezeGain.gain.value = 0.65;
+
+        const gustLfo = ctx.createOscillator();
+        gustLfo.type = "sine";
+        gustLfo.frequency.value = 0.095;
+
+        const freqMod = ctx.createGain();
+        freqMod.gain.value = 155;
+        gustLfo.connect(freqMod);
+        freqMod.connect(bp.frequency);
+
+        const volMod = ctx.createGain();
+        volMod.gain.value = 0.25;
+        gustLfo.connect(volMod);
+        volMod.connect(breezeGain.gain);
+
+        src.connect(bp);
+        bp.connect(breezeGain);
+        breezeGain.connect(master);
+        src.start(now);
+        gustLfo.start(now);
+        nodes.push(src, gustLfo);
+      } else {
+        // Custom video: subtle warm brown focus hum
+        const src = ctx.createBufferSource();
+        src.buffer = createNoiseBuffer(ctx, "brown");
+        src.loop = true;
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 300;
+        src.connect(lp);
+        lp.connect(master);
+        src.start(now);
+        nodes.push(src);
+      }
 
       fireCtx = ctx;
       fireMasterGain = master;
       fireNodes = nodes;
-      fireSoundActive = true;
+      fireSoundMode = mode;
 
-      // Layer 3: Stochastic dry wood crackles & crisp ember snaps
-      scheduleFireCrackle();
+      if (mode === "fireplace") {
+        scheduleFireCrackle();
+      }
     } catch {
       // Audio unavailable
     }
   }
 
-  function setFireVolume(vol) {
+  function setVibeVolume(vol) {
     if (!fireCtx || !fireMasterGain) return;
     try {
-      const targetVol = Math.max(0.01, Math.min(0.85, (vol != null ? vol : 0.55) * 0.65));
+      const targetVol = Math.max(0.01, Math.min(0.85, (vol != null ? vol : 0.55) * 0.62));
       fireMasterGain.gain.setTargetAtTime(targetVol, fireCtx.currentTime, 0.06);
     } catch {
       // Ignore
     }
   }
 
+  function renderVibePills() {
+    if (!vibePillsEl || !state) return;
+    const activeVibe = state.settings.vibe || "none";
+    const items = [
+      { id: "none", label: "Off" },
+      VIBE_CATALOG.fireplace,
+      VIBE_CATALOG.rain,
+      VIBE_CATALOG.snow,
+    ];
+    if (cachedVibeIds.has("custom") || activeVibe === "custom") {
+      items.push({ id: "custom", label: "🎬 My" });
+    }
+
+    vibePillsEl.innerHTML =
+      items
+        .map((item) => {
+          const isActive = activeVibe === item.id;
+          const isCached = item.id !== "none" && cachedVibeIds.has(item.id);
+          const pct = vibeDownloadProgress.get(item.id);
+          const text = pct != null ? `${pct}%` : item.label;
+          return `<button type="button" class="vibe-chip ${isActive ? "is-active" : ""} ${isCached ? "is-cached" : ""}" data-vibe-pick="${esc(item.id)}">${esc(text)}</button>`;
+        })
+        .join("") +
+      `<button type="button" class="vibe-chip vibe-upload-chip" id="btn-vibe-upload" aria-label="Add custom video">+</button>`;
+  }
+
+  async function ensureVibeBlobUrl(vibeId) {
+    // 1. Check local IndexedDB cache first (instant, 100% offline!)
+    let blob = await Storage.getCachedVibeBlob(vibeId);
+    if (blob) {
+      cachedVibeIds.add(vibeId);
+      return URL.createObjectURL(blob);
+    }
+
+    // 2. Otherwise download once from GitHub Pages CDN and cache permanently in IndexedDB
+    const remoteUrl = getVibeRemoteUrl(vibeId);
+    if (!remoteUrl) return null;
+
+    vibeDownloadProgress.set(vibeId, 0);
+    renderVibePills();
+
+    try {
+      const resp = await fetch(remoteUrl);
+      if (!resp.ok) throw new Error("Download failed");
+
+      const contentLength = Number(resp.headers.get("content-length") || 0);
+      if (resp.body && typeof resp.body.getReader === "function") {
+        const reader = resp.body.getReader();
+        const chunks = [];
+        let received = 0;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value);
+          received += value.byteLength;
+          if (contentLength > 0) {
+            vibeDownloadProgress.set(vibeId, Math.min(99, Math.round((received / contentLength) * 100)));
+            renderVibePills();
+          }
+        }
+        blob = new Blob(chunks, { type: "video/mp4" });
+      } else {
+        blob = await resp.blob();
+      }
+
+      await Storage.saveCachedVibeBlob(vibeId, blob);
+      cachedVibeIds.add(vibeId);
+      vibeDownloadProgress.delete(vibeId);
+      renderVibePills();
+      return URL.createObjectURL(blob);
+    } catch {
+      vibeDownloadProgress.delete(vibeId);
+      renderVibePills();
+      // Fallback: stream directly if fetch/IDB fails
+      return remoteUrl;
+    }
+  }
+
+  async function activateVibeVideo(vibeId) {
+    if (!vibeVideo || !vibeBackdrop) return;
+    if (activeVibeLoadedId === vibeId && vibeVideo.getAttribute("src")) {
+      vibeBackdrop.hidden = false;
+      if (document.visibilityState !== "hidden") vibeVideo.play().catch(() => {});
+      return;
+    }
+
+    const srcUrl = await ensureVibeBlobUrl(vibeId);
+    // Abort if user switched away while downloading
+    if (!state || state.settings.vibe !== vibeId) {
+      if (srcUrl && srcUrl.startsWith("blob:")) URL.revokeObjectURL(srcUrl);
+      return;
+    }
+
+    if (!srcUrl) {
+      state.settings.vibe = "none";
+      applyVibeVisuals();
+      return;
+    }
+
+    if (activeVibeObjectUrl && activeVibeObjectUrl !== srcUrl) {
+      URL.revokeObjectURL(activeVibeObjectUrl);
+      activeVibeObjectUrl = null;
+    }
+    if (srcUrl.startsWith("blob:")) {
+      activeVibeObjectUrl = srcUrl;
+    }
+    activeVibeLoadedId = vibeId;
+    vibeVideo.setAttribute("src", srcUrl);
+    vibeBackdrop.hidden = false;
+    if (document.visibilityState !== "hidden") {
+      vibeVideo.play().catch(() => {});
+    }
+  }
+
   function applyVibeVisuals() {
     if (!state || !state.settings) return;
     const vibe = state.settings.vibe || "none";
-    const isFireplace = vibe === "fireplace";
+    const isOn = vibe !== "none";
 
-    if (isFireplace) {
-      document.documentElement.setAttribute("data-vibe", "fireplace");
-      if (vibeBackdrop) vibeBackdrop.hidden = false;
-      if (vibeVideo) {
-        if (!vibeVideo.getAttribute("src")) {
-          vibeVideo.setAttribute("src", "media/fireplace.mp4");
-        }
-        if (document.visibilityState !== "hidden") {
-          vibeVideo.play().catch(() => {});
-        }
-      }
+    if (isOn) {
+      document.documentElement.setAttribute("data-vibe", vibe);
+      activateVibeVideo(vibe);
     } else {
       document.documentElement.removeAttribute("data-vibe");
       if (vibeBackdrop) vibeBackdrop.hidden = true;
       if (vibeVideo) {
         try { vibeVideo.pause(); } catch {}
       }
-      stopFireSound(false);
+      stopVibeSound(false);
     }
 
     if (vibeBtn) {
-      vibeBtn.classList.toggle("is-vibe-on", isFireplace);
+      vibeBtn.classList.toggle("is-vibe-on", isOn);
       vibeBtn.classList.toggle("is-active", vibeBarOpen);
     }
     if (vibeBar) {
       vibeBar.hidden = !vibeBarOpen;
     }
-    if (vibePillsEl) {
-      vibePillsEl.querySelectorAll(".vibe-chip").forEach((btn) => {
-        btn.classList.toggle("is-active", btn.dataset.vibePick === vibe);
-      });
-    }
+    renderVibePills();
     if (vibeSoundBtn) {
       vibeSoundBtn.classList.toggle("is-muted", !state.settings.vibeSound);
     }
@@ -2236,8 +2444,9 @@
           <button class="btn-sm btn-outline" data-modal-action="export-json" type="button">Export JSON</button>
           <button class="btn-sm btn-outline" data-modal-action="export-csv" type="button">Export CSV</button>
         </div>
-        <div style="margin-top:8px;">
-          <button class="btn-sm btn-danger" data-modal-action="reset-all" type="button" style="width:100%;">Reset</button>
+        <div style="margin-top:8px;display:grid;grid-template-columns:1fr 1fr;gap:6px;">
+          <button class="btn-sm btn-outline" data-modal-action="clear-vibe-cache" type="button">Clear Videos</button>
+          <button class="btn-sm btn-danger" data-modal-action="reset-all" type="button">Reset</button>
         </div>
       </div>
 
@@ -2525,7 +2734,7 @@
       await persist(false, { skipAutoSnapshot: true });
     });
 
-    // Study Vibe controls (Fireplace full-screen video + crackling fire audio)
+    // Study Vibe controls (Download-once GitHub CDN + Local Custom Video + Offline Sound)
     if (vibeBtn) {
       vibeBtn.addEventListener("click", () => {
         vibeBarOpen = !vibeBarOpen;
@@ -2535,27 +2744,51 @@
 
     if (vibePillsEl) {
       vibePillsEl.addEventListener("click", async (e) => {
+        if (e.target.closest("#btn-vibe-upload")) {
+          if (vibeFileInput) {
+            vibeFileInput.value = "";
+            vibeFileInput.click();
+          }
+          return;
+        }
         const btn = e.target.closest("[data-vibe-pick]");
         if (!btn) return;
         const pick = btn.dataset.vibePick;
         state.settings.vibe = pick;
-        if (pick === "fireplace" && state.settings.vibeSound) {
-          startFireSound(state.settings.vibeVolume);
+        if (pick !== "none" && state.settings.vibeSound) {
+          startVibeSound(pick, state.settings.vibeVolume);
         } else {
-          stopFireSound(false);
+          stopVibeSound(false);
         }
         await persist(false, { skipAutoSnapshot: true });
         applyVibeVisuals();
       });
     }
 
+    if (vibeFileInput) {
+      vibeFileInput.addEventListener("change", async () => {
+        const file = vibeFileInput.files && vibeFileInput.files[0];
+        if (!file) return;
+        await Storage.saveCachedVibeBlob("custom", file);
+        cachedVibeIds.add("custom");
+        activeVibeLoadedId = null;
+        state.settings.vibe = "custom";
+        if (state.settings.vibeSound) {
+          startVibeSound("custom", state.settings.vibeVolume);
+        }
+        await persist(false, { skipAutoSnapshot: true });
+        applyVibeVisuals();
+        showToast("Video saved", true);
+      });
+    }
+
     if (vibeSoundBtn) {
       vibeSoundBtn.addEventListener("click", async () => {
         state.settings.vibeSound = !state.settings.vibeSound;
-        if (state.settings.vibe === "fireplace" && state.settings.vibeSound) {
-          startFireSound(state.settings.vibeVolume);
+        if (state.settings.vibe !== "none" && state.settings.vibeSound) {
+          startVibeSound(state.settings.vibe, state.settings.vibeVolume);
         } else {
-          stopFireSound(false);
+          stopVibeSound(false);
         }
         await persist(false, { skipAutoSnapshot: true });
         applyVibeVisuals();
@@ -2566,25 +2799,26 @@
       vibeVolInput.addEventListener("input", () => {
         const vol = Number(vibeVolInput.value);
         state.settings.vibeVolume = vol;
-        setFireVolume(vol);
+        setVibeVolume(vol);
       });
       vibeVolInput.addEventListener("change", async () => {
         await persist(false, { skipAutoSnapshot: true });
       });
     }
 
-    // Resume fireplace audio gracefully on first interaction if Fireplace was persisted across reload
+    // Resume vibe audio gracefully on first interaction if a vibe was persisted across reload
     document.addEventListener(
       "pointerdown",
       () => {
         if (
           state &&
           state.settings &&
-          state.settings.vibe === "fireplace" &&
+          state.settings.vibe &&
+          state.settings.vibe !== "none" &&
           state.settings.vibeSound &&
-          !fireSoundActive
+          fireSoundMode === "none"
         ) {
-          startFireSound(state.settings.vibeVolume);
+          startVibeSound(state.settings.vibe, state.settings.vibeVolume);
         }
       },
       { passive: true }
@@ -2715,7 +2949,7 @@
         }
       } else {
         startWaterLoop();
-        if (state && state.settings && state.settings.vibe === "fireplace" && vibeVideo) {
+        if (state && state.settings && state.settings.vibe && state.settings.vibe !== "none" && vibeVideo) {
           vibeVideo.play().catch(() => {});
         }
       }
@@ -3240,6 +3474,23 @@
         return;
       }
 
+      if (act === "clear-vibe-cache") {
+        await Storage.clearCachedVibes();
+        cachedVibeIds.clear();
+        activeVibeLoadedId = null;
+        if (activeVibeObjectUrl) {
+          URL.revokeObjectURL(activeVibeObjectUrl);
+          activeVibeObjectUrl = null;
+        }
+        if (state.settings.vibe !== "none") {
+          state.settings.vibe = "none";
+          await persist(false, { skipAutoSnapshot: true });
+        }
+        applyVibeVisuals();
+        showToast("Cached videos cleared");
+        return;
+      }
+
       if (act === "reset-all") {
         if (!window.confirm("Reset all data? A restore point will be saved first.")) {
           return;
@@ -3306,6 +3557,8 @@
 
   async function init() {
     state = await Storage.loadState();
+    const cachedKeys = await Storage.listCachedVibeIds();
+    cachedVibeIds = new Set(cachedKeys);
     waterDisplayLevel = getTimerExactFraction();
     applyTheme();
     bindGlobalEvents();

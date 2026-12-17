@@ -40,18 +40,21 @@
         </div>
       </div>
 
-      <!-- Compact Study Vibe Picker (toggles via flame button) -->
+      <!-- Compact Study Vibe Picker (Download Once -> Offline Forever) -->
       <div id="vibe-bar" class="vibe-bar" hidden>
         <div id="vibe-pills" class="vibe-pills" role="group" aria-label="Study vibe">
           <button type="button" class="vibe-chip is-active" data-vibe-pick="none">Off</button>
-          <button type="button" class="vibe-chip" data-vibe-pick="fireplace">🔥 Fireplace</button>
+          <button type="button" class="vibe-chip" data-vibe-pick="fireplace">🔥 Fire</button>
+          <button type="button" class="vibe-chip" data-vibe-pick="rain">🌧 Rain</button>
+          <button type="button" class="vibe-chip" data-vibe-pick="snow">❄️ Snow</button>
+          <button type="button" class="vibe-chip vibe-upload-chip" id="btn-vibe-upload" aria-label="Upload custom video">+</button>
         </div>
         <div class="vibe-audio-controls">
-          <button id="btn-vibe-sound" class="timer-icon-btn" type="button" aria-label="Fire sound">
+          <button id="btn-vibe-sound" class="timer-icon-btn" type="button" aria-label="Vibe sound">
             <svg class="icon-sound-on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
             <svg class="icon-sound-off" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>
           </button>
-          <input id="vibe-volume" class="ambient-vol" type="range" min="0.05" max="1" step="0.05" value="0.55" aria-label="Fire volume" />
+          <input id="vibe-volume" class="ambient-vol" type="range" min="0.05" max="1" step="0.05" value="0.55" aria-label="Vibe volume" />
         </div>
       </div>
 
@@ -168,6 +171,9 @@
 
   <!-- Hidden file input for Backup / JSON import -->
   <input id="import-file-input" type="file" accept=".istudy,.json,application/json" hidden />
+
+  <!-- Hidden file input for Custom Local Vibe Video -->
+  <input id="vibe-file-input" type="file" accept="video/mp4,video/webm,video/quicktime,video/*" hidden />
 
   <script src="js/storage.js"></script>
   <script src="js/logic.js"></script>

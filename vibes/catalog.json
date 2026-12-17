@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "baseUrl": "https://istudyapp.github.io/vibes/",
+  "vibes": [
+    {
+      "id": "fireplace",
+      "label": "Fire",
+      "emoji": "🔥",
+      "file": "fireplace.mp4",
+      "sound": "fireplace"
+    },
+    {
+      "id": "rain",
+      "label": "Rain",
+      "emoji": "🌧",
+      "file": "rain.mp4",
+      "sound": "rain"
+    },
+    {
+      "id": "snow",
+      "label": "Snow",
+      "emoji": "❄️",
+      "file": "snow.mp4",
+      "sound": "snow"
+    }
+  ]
+}

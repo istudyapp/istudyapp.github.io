@@ -493,7 +493,7 @@
       links: { ...DEFAULT_LINKS, ...((raw.settings && raw.settings.links) || {}) },
     };
 
-    const allowedVibes = ["none", "fireplace"];
+    const allowedVibes = ["none", "fireplace", "rain", "snow", "custom"];
     settings.vibe = allowedVibes.includes(settings.vibe) ? settings.vibe : "none";
     settings.vibeSound = settings.vibeSound !== undefined ? Boolean(settings.vibeSound) : true;
     const vv = settings.vibeVolume != null ? Number(settings.vibeVolume) : 0.55;
@@ -1174,6 +1174,97 @@
     return rows.join("\n");
   }
 
+  /* ========================================================================
+     LOCAL VIDEO VIBE CACHE (IndexedDB — Download Once, Loop Offline Forever)
+     ======================================================================== */
+
+  const VIBE_IDB_NAME = "istudy_vibe_media_db";
+  const VIBE_IDB_STORE = "videos";
+
+  function openVibeIDB() {
+    return new Promise((resolve) => {
+      if (typeof indexedDB === "undefined") return resolve(null);
+      let settled = false;
+      const done = (v) => { if (!settled) { settled = true; resolve(v); } };
+      const timer = setTimeout(() => done(null), 1500);
+      try {
+        const req = indexedDB.open(VIBE_IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          const db = req.result;
+          if (!db.objectStoreNames.contains(VIBE_IDB_STORE)) {
+            db.createObjectStore(VIBE_IDB_STORE);
+          }
+        };
+        req.onsuccess = () => { clearTimeout(timer); done(req.result); };
+        req.onerror = () => { clearTimeout(timer); done(null); };
+        req.onblocked = () => { clearTimeout(timer); done(null); };
+      } catch {
+        clearTimeout(timer);
+        done(null);
+      }
+    });
+  }
+
+  async function getCachedVibeBlob(id) {
+    const db = await openVibeIDB();
+    if (!db) return null;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(VIBE_IDB_STORE, "readonly");
+        const req = tx.objectStore(VIBE_IDB_STORE).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  async function saveCachedVibeBlob(id, blob) {
+    const db = await openVibeIDB();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(VIBE_IDB_STORE, "readwrite");
+        tx.objectStore(VIBE_IDB_STORE).put(blob, id);
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
+  async function listCachedVibeIds() {
+    const db = await openVibeIDB();
+    if (!db) return [];
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(VIBE_IDB_STORE, "readonly");
+        const req = tx.objectStore(VIBE_IDB_STORE).getAllKeys();
+        req.onsuccess = () => resolve(Array.isArray(req.result) ? req.result : []);
+        req.onerror = () => resolve([]);
+      } catch {
+        resolve([]);
+      }
+    });
+  }
+
+  async function clearCachedVibes() {
+    const db = await openVibeIDB();
+    if (!db) return false;
+    return new Promise((resolve) => {
+      try {
+        const tx = db.transaction(VIBE_IDB_STORE, "readwrite");
+        tx.objectStore(VIBE_IDB_STORE).clear();
+        tx.oncomplete = () => resolve(true);
+        tx.onerror = () => resolve(false);
+      } catch {
+        resolve(false);
+      }
+    });
+  }
+
   global.IStudyStorage = {
     STORAGE_KEY,
     DEFAULT_ROUNDS,
@@ -1196,6 +1287,10 @@
     decryptBackup,
     exportStateJSON,
     parseImportedFile,
+    getCachedVibeBlob,
+    saveCachedVibeBlob,
+    listCachedVibeIds,
+    clearCachedVibes,
     parseImportedJSON: (text) => {
       const parsed = JSON.parse(text);
       const candidate = parsed && parsed.data && parsed.data.periods ? parsed.data : parsed;
