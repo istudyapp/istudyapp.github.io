@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Install Guide &amp; Support — iStudy Browser Extension</title>
+  <meta name="description" content="How to install iStudy on Chrome, Edge, Brave, Arc, Opera, Vivaldi, and Firefox, plus keyboard shortcuts, backup guide, and troubleshooting." />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://istudyapp.github.io/support.html" />
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="stylesheet" href="assets/site.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="./">
+        <span class="brand-badge" aria-hidden="true">
+          <span class="brand-badge-dot"></span>
+          <span class="brand-badge-stem"></span>
+        </span>
+        <span>iStudy</span>
+      </a>
+      <nav class="nav-links">
+        <a href="./">Home</a>
+        <a href="support.html" style="color:var(--ink);font-weight:700;">Install &amp; Support</a>
+        <a href="privacy.html">Privacy</a>
+        <a href="terms.html">Terms</a>
+      </nav>
+      <div class="nav-actions">
+        <button id="site-theme-toggle" class="theme-toggle" type="button" aria-label="Toggle theme">
+          <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="doc-page">
+    <article class="container-narrow">
+      <h1>Install Guide &amp; Support</h1>
+      <div class="doc-meta">Cross-browser setup for Chrome, Edge, Brave, Arc, Opera, Vivaldi, and Firefox</div>
+
+      <h2 id="install">1. Install on Chrome, Edge, Brave, Arc, Opera &amp; Vivaldi</h2>
+      <ol>
+        <li>Download or clone the repository from GitHub (or download the latest Chromium release zip).</li>
+        <li>Open your browser’s Extensions page:
+          <ul>
+            <li>Chrome: <code>chrome://extensions</code></li>
+            <li>Edge: <code>edge://extensions</code></li>
+            <li>Brave: <code>brave://extensions</code></li>
+          </ul>
+        </li>
+        <li>Toggle <strong>Developer mode</strong> ON (top-right corner).</li>
+        <li>Click <strong>Load unpacked</strong> and select the <code>extension/</code> folder (or <code>dist/chrome/</code>).</li>
+        <li>Pin the <strong>iStudy</strong> icon to your toolbar and click it (or press <code>Alt+Shift+I</code>) to open the resizable side panel next to any web page.</li>
+      </ol>
+
+      <h2>2. Install on Mozilla Firefox</h2>
+      <ol>
+        <li>Build the Firefox package with <code>node scripts/build.mjs</code> (creates <code>dist/firefox/</code> and <code>dist/istudy-firefox.zip</code>).</li>
+        <li>Open <code>about:debugging#/runtime/this-firefox</code> in Firefox.</li>
+        <li>Click <strong>Load Temporary Add-on…</strong> and choose <code>dist/firefox/manifest.json</code> (or install the signed <code>.xpi</code> once published on Firefox Add-ons).</li>
+        <li>Click the iStudy toolbar icon or press <code>Alt+Shift+I</code> to toggle the native Firefox Sidebar.</li>
+      </ol>
+
+      <h2>3. How to Use the 4-Circle System</h2>
+      <ul>
+        <li><strong>Create a Period:</strong> Click <code>+ Period</code> in the top bar to name your current exam block (e.g. <em>Semester 1 — Midterm</em>, <em>Semester 1 — Final</em>, <em>MCAT Prep</em>).</li>
+        <li><strong>Add Courses &amp; Chapters:</strong> Click <code>+ Course</code> to create a folder, then type chapters into the inline <code>+ Add chapter or part…</code> input and press <code>Enter</code>.</li>
+        <li><strong>Tick Chapters:</strong> Click each chapter’s 4 colored circles as you complete study passes.</li>
+        <li><strong>Watch Course Greens Auto-Tick:</strong> Once every chapter in a course has 1 tick, green circle #1 on the course automatically fills green. Click any incomplete green circle to highlight the remaining chapters.</li>
+        <li><strong>Log Exam Results (%):</strong> Click the <code>—%</code> pill beside any chapter to type a score (0–100) and press <code>Enter</code>.</li>
+      </ul>
+
+      <h2>4. Backing Up &amp; Moving Across Browsers</h2>
+      <p>
+        Open <strong>Settings (gear icon)</strong> → <strong>Export JSON</strong> to download a complete local backup of all periods, courses, chapters, exam scores, and history. On another browser, click <strong>Import JSON</strong> to restore instantly.
+      </p>
+
+      <h2>5. Need Help or Want to Contribute?</h2>
+      <p>
+        Report bugs, request features, or submit pull requests on <a href="https://github.com/SiyabongaDlamini/istudy/issues" target="_blank" rel="noopener noreferrer" style="text-decoration:underline;">GitHub Issues</a>.
+      </p>
+    </article>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>© 2026 iStudy · MIT Open Source</div>
+      <nav class="footer-nav">
+        <a href="./">Home</a>
+        <a href="support.html">Support</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Terms</a>
+      </nav>
+    </div>
+  </footer>
+  <script src="assets/site.js"></script>
+</body>
+</html>

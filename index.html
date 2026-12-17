@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>iStudy — Minimalist Side-Panel Study Tracker Extension for Every Browser</title>
+  <meta name="description" content="iStudy is a free, open-source, local-first browser extension that opens next to any web page. Track courses & chapters with 4 colored study circles, auto-ticking green course mastery circles, exam percentages, visual analytics, and progress history. No sign-in required." />
+  <meta name="keywords" content="istudy, study tracker chrome extension, side panel study tracker, course chapter progress tracker, spaced repetition checklist, exam percentage tracker, firefox study sidebar, open source study extension, local study tracker no sign up" />
+  <meta name="author" content="iStudy Open Source Contributors" />
+  <meta name="robots" content="index, follow" />
+  <link rel="canonical" href="https://istudyapp.github.io/" />
+
+  <!-- Open Graph / Social SEO -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://istudyapp.github.io/" />
+  <meta property="og:title" content="iStudy — Paper-Simple Study Tracking, Right Next to Every Page" />
+  <meta property="og:description" content="Open-source, 100% local browser side-panel extension with 4 colored chapter circles, auto-ticking green course circles, exam %, visual data, and study history. Works on Chrome, Edge, Brave, Arc, Opera & Firefox." />
+  <meta property="og:image" content="https://istudyapp.github.io/assets/og-image.svg" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="iStudy — Minimalist Side-Panel Study Tracker Extension" />
+  <meta name="twitter:description" content="4-circle chapter tracking, auto-ticking green course mastery, exam %, visual analytics & 100% local history. No sign-in." />
+  <meta name="twitter:image" content="https://istudyapp.github.io/assets/og-image.svg" />
+
+  <link rel="icon" type="image/svg+xml" href="assets/icon.svg" />
+  <link rel="apple-touch-icon" href="assets/icon-128.png" />
+  <link rel="stylesheet" href="assets/site.css" />
+
+  <!-- Structured Data (JSON-LD) for Google Rich Results -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "iStudy",
+    "applicationCategory": "EducationalApplication",
+    "operatingSystem": "Chrome, Edge, Brave, Arc, Opera, Vivaldi, Firefox",
+    "offers": {
+      "@type": "Offer",
+      "price": "0",
+      "priceCurrency": "USD"
+    },
+    "description": "Open-source side-panel study tracker browser extension with 4-round colored chapter circles, auto-ticking green course circles, exam percentage tracking, visual study analytics, and 100% local progress history.",
+    "url": "https://istudyapp.github.io/",
+    "license": "https://opensource.org/licenses/MIT"
+  }
+  </script>
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    "mainEntity": [
+      {
+        "@type": "Question",
+        "name": "How do the 4 green course circles and 4 colored chapter circles work?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "Each chapter inside a course folder has 4 colored tickable circles representing 4 study passes. When you finish pass 1 on every chapter inside a course, the course's first green circle automatically ticks itself. Complete pass 2 on every chapter and green circle 2 auto-ticks, up to full 4-pass mastery."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Does iStudy require sign-up or store my data on a server?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "No. iStudy is 100% local-first with zero accounts, zero sign-up, and zero tracking. All courses, chapters, exam percentages, and study history are saved locally in your browser storage, and you can export or import JSON backups anytime."
+        }
+      },
+      {
+        "@type": "Question",
+        "name": "Which browsers support iStudy?",
+        "acceptedAnswer": {
+          "@type": "Answer",
+          "text": "iStudy runs on Chrome, Microsoft Edge, Brave, Arc, Opera, Vivaldi (via the native Side Panel API) and Mozilla Firefox (via the native Sidebar API). It opens right next to your active web page, pushes the page cleanly without covering it, and is resizable."
+        }
+      }
+    ]
+  }
+  </script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="container nav-inner">
+      <a class="brand-link" href="./">
+        <span class="brand-badge" aria-hidden="true">
+          <span class="brand-badge-dot"></span>
+          <span class="brand-badge-stem"></span>
+        </span>
+        <span>iStudy</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary navigation">
+        <a href="#method">The Method</a>
+        <a href="#browsers">Browsers</a>
+        <a href="#faq">FAQ</a>
+        <a href="support.html">Install Guide</a>
+        <a href="privacy.html">Privacy</a>
+      </nav>
+
+      <div class="nav-actions">
+        <button id="site-theme-toggle" class="theme-toggle" type="button" title="Toggle Pure White / Pure Black theme" aria-label="Toggle Pure White or Pure Black theme">
+          <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+        </button>
+        <a class="btn btn-primary" href="#browsers">Get Extension</a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero + Live Interactive Side-Panel Simulator -->
+    <section class="hero">
+      <div class="container">
+        <div class="hero-head">
+          <div class="eyebrow">
+            <span class="eyebrow-dot"></span>
+            <span>Open Source · 100% Local · No Sign-In</span>
+          </div>
+          <h1>Paper-simple study tracking, right next to every page.</h1>
+          <p class="lead">
+            Turn your courses into clean expandable folders. Tick 4 colored study circles per chapter, watch your course’s 4 green circles auto-complete, log exam percentages, and see instantly which subjects need focus.
+          </p>
+          <div class="hero-cta">
+            <a class="btn btn-primary" href="support.html#install">Install for Any Browser</a>
+            <a class="btn btn-outline" href="app/sidepanel.html" target="_blank" rel="noopener">Open Fullscreen Demo</a>
+            <a class="btn btn-outline" href="https://github.com/SiyabongaDlamini/istudy" target="_blank" rel="noopener noreferrer">View on GitHub</a>
+          </div>
+          <p class="hero-subnote">
+            Pure White &amp; Pure Black theme · Pushes the page cleanly (never overlaps) · Drag-adjustable width
+          </p>
+        </div>
+
+        <!-- Live Interactive Split Preview -->
+        <div class="browser-demo" aria-label="Interactive iStudy side panel preview">
+          <div class="browser-chrome">
+            <div class="browser-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="browser-url">lecture-notes.edu/calculus-2/chapter-2</div>
+            <div class="browser-hint">Drag divider to resize · Panel: <strong id="demo-width-label">390px</strong></div>
+          </div>
+
+          <div id="demo-split" class="browser-split">
+            <article class="mock-webpage">
+              <div class="mock-webpage-tag">Your Active Study Page (Pushed Cleanly)</div>
+              <h2>Lecture 4: Trigonometric Substitutions</h2>
+              <p>
+                Notice how iStudy opens beside your PDF, YouTube lecture, university LMS, or textbook web page — pushing the page viewport cleanly instead of floating over your text.
+              </p>
+              <div class="mock-formula">
+                ∫ √(a² − x²) dx &nbsp;→&nbsp; let x = a sin(θ), &nbsp;dx = a cos(θ) dθ
+              </div>
+              <p>
+                <strong>Try it right now on the right →</strong>
+              </p>
+              <p>
+                1. Expand <strong>Classical Mechanics</strong> and tick the 2nd (amber) circle on <em>Ch 2</em> and <em>Ch 3</em> — watch the course's <strong>2nd green circle</strong> auto-tick itself!<br />
+                2. Click any exam percentage pill (like <code>71%</code>) to record a new score.<br />
+                3. Switch to <strong>Insights</strong> to spot your most studied vs. neglected courses, or <strong>History</strong> to see your streak and heatmap.
+              </p>
+            </article>
+
+            <div id="demo-resizer" class="split-resizer" title="Drag left or right to resize side panel" role="separator" aria-orientation="vertical"></div>
+
+            <div id="demo-panel-host" class="live-panel-host">
+              <iframe class="live-panel-iframe" src="app/sidepanel.html" title="Live iStudy Side Panel Interactive Demo"></iframe>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- The Study System / Features -->
+    <section id="method" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Built from a real paper workflow</div>
+          <h2>Every detail designed for focused exam prep.</h2>
+          <p>
+            No bloated workspaces, no logins, no distractions. Just the exact visual clarity of ticking circles on paper — supercharged with auto-syncing mastery and visible progress data.
+          </p>
+        </div>
+
+        <div class="feature-grid">
+          <article class="card">
+            <div class="demo-circles" aria-hidden="true">
+              <span class="dc dc-blue"></span>
+              <span class="dc dc-amber"></span>
+              <span class="dc dc-violet"></span>
+              <span class="dc dc-rose"></span>
+            </div>
+            <h3>4 Colored Chapter Circles</h3>
+            <p>
+              Organize every course like a folder tree of chapters or parts. Each chapter has 4 distinct colored circles (customizable labels &amp; colors) for your 4 study passes.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="demo-circles" aria-hidden="true">
+              <span class="dc dc-green"></span>
+              <span class="dc dc-green"></span>
+              <span class="dc dc-green-ring"></span>
+              <span class="dc dc-green-ring"></span>
+            </div>
+            <h3>Auto-Ticking Green Course Circles</h3>
+            <p>
+              Finish pass 1 across every chapter inside a course and the course’s 1st green circle ticks automatically. Click any incomplete green circle to highlight the remaining chapters.
+            </p>
+          </article>
+
+          <article class="card">
+            <div class="demo-circles" aria-hidden="true">
+              <span style="font-weight:800;font-size:15px;color:var(--green);">91%</span>
+              <span style="font-weight:700;font-size:13px;color:var(--ink-muted);">· Avg 84%</span>
+            </div>
+            <h3>Inline Exam Results (%)</h3>
+            <p>
+              Record your exam or practice quiz percentage right beside every chapter. Course folders automatically calculate your average percentage and keep score history.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Most Studied vs. Neglected Data</h3>
+            <p>
+              The Insights tab ranks every course and chapter from most studied to needs attention — combining study pass counts and exam scores so you never accidentally neglect a subject.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Progress History &amp; Streaks</h3>
+            <p>
+              Every tick, auto-completed course round, and exam percentage is logged locally with timestamps, powering a 14-day activity chart, 8-week consistency heatmap, and study streaks.
+            </p>
+          </article>
+
+          <article class="card">
+            <h3>Custom Periods &amp; Use Cases</h3>
+            <p>
+              Title each workspace your way: <em>Semester 1 — Midterm</em>, <em>Semester 1 — Final</em>, <em>MCAT Prep</em>, <em>AWS Certification</em>, or <em>Language Modules</em>. Switch anytime while keeping history intact.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Cross-Browser Support -->
+    <section id="browsers" class="section">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Cross-Browser Manifest V3</div>
+          <h2>Runs natively on every modern browser.</h2>
+          <p>
+            Uses the browser’s native side panel / sidebar so it opens beside any website, PDF, or video lecture, pushes the page cleanly, and stays resizable.
+          </p>
+        </div>
+
+        <div class="browser-grid">
+          <div class="browser-card">
+            <strong>Google Chrome</strong>
+            <span>Native Side Panel · Alt+Shift+I</span>
+          </div>
+          <div class="browser-card">
+            <strong>Microsoft Edge</strong>
+            <span>Native Side Panel · Manifest V3</span>
+          </div>
+          <div class="browser-card">
+            <strong>Brave / Arc / Vivaldi</strong>
+            <span>Full Chromium Side Panel support</span>
+          </div>
+          <div class="browser-card">
+            <strong>Mozilla Firefox</strong>
+            <span>Native Sidebar Action · Dedicated build</span>
+          </div>
+        </div>
+
+        <div class="callout-box" style="margin-top:24px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;">
+          <div>
+            <strong>Ready to install in 30 seconds?</strong>
+            <div style="font-size:14px;color:var(--ink-secondary);">Follow our step-by-step guide for Chrome, Edge, Brave, Arc, Opera, or Firefox — or build from source.</div>
+          </div>
+          <a class="btn btn-primary" href="support.html#install">Open Install Guide →</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Privacy & Open Source -->
+    <section class="section">
+      <div class="container">
+        <div class="section-header">
+          <div class="section-kicker">Zero Accounts · MIT Open Source</div>
+          <h2>Your study data never leaves your browser.</h2>
+          <p>
+            No sign-in walls. No cloud lock-in. No analytics trackers. Everything is saved in local browser storage with one-click JSON backup and CSV export.
+          </p>
+        </div>
+        <div style="display:flex;gap:12px;flex-wrap:wrap;">
+          <a class="btn btn-outline" href="privacy.html">Read Privacy Policy</a>
+          <a class="btn btn-outline" href="terms.html">Terms of Use (MIT)</a>
+          <a class="btn btn-outline" href="https://github.com/SiyabongaDlamini/istudy" target="_blank" rel="noopener noreferrer">Inspect Source Code</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section id="faq" class="section">
+      <div class="container-narrow">
+        <div class="section-header">
+          <div class="section-kicker">Frequently Asked Questions</div>
+          <h2>Everything you need to know.</h2>
+        </div>
+
+        <div class="faq-list">
+          <details class="faq-item" open>
+            <summary>How do the 4 green course circles auto-tick? <span>+</span></summary>
+            <p>
+              Each chapter has 4 colored study circles. As soon as every chapter inside a course has at least 1 circle ticked, the course’s 1st green circle automatically turns green. When every chapter has at least 2 circles ticked, green circle #2 auto-ticks — all the way to 4/4 green mastery.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Does iStudy cover the webpage I’m reading? <span>+</span></summary>
+            <p>
+              No. iStudy uses your browser’s native Side Panel (Chrome, Edge, Brave, Arc, Opera) and Sidebar (Firefox), which docks next to your webpage, pushes the page viewport cleanly, and lets you drag the border to adjust width anytime.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>Can I customize the number of circles, colors, and study titles? <span>+</span></summary>
+            <p>
+              Yes. You can create unlimited titled Study Periods (like <em>Semester 1 — Midterm</em>, <em>Semester 1 — Final</em>, or <em>Certification Prep</em>), customize each circle’s label and hex color, adjust the circle count (1–6), and switch between Pure White and Pure Black themes.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>How do I back up or transfer my data if everything is local? <span>+</span></summary>
+            <p>
+              Open Settings inside iStudy and click <strong>Export JSON</strong> to download a full snapshot of all periods, courses, chapters, exam percentages, and history. You can import that file on any browser or export any period to CSV for spreadsheets.
+            </p>
+          </details>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <div>© <span id="year">2026</span> iStudy · MIT Open Source · Local-First</div>
+      <nav class="footer-nav" aria-label="Footer navigation">
+        <a href="./">Home</a>
+        <a href="app/sidepanel.html">Live Demo</a>
+        <a href="support.html">Support &amp; Install</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Terms</a>
+        <a href="https://github.com/SiyabongaDlamini/istudy" target="_blank" rel="noopener noreferrer">GitHub</a>
+      </nav>
+    </div>
+  </footer>
+
+  <script src="assets/site.js"></script>
+</body>
+</html>

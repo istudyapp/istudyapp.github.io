@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://istudyapp.github.io/sitemap.xml

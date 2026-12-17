@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" fill="none">
+  <rect width="1200" height="630" fill="#09090B"/>
+  <rect x="36" y="36" width="1128" height="558" rx="24" stroke="#27272A" stroke-width="2"/>
+  <!-- Brand Mark -->
+  <rect x="88" y="96" width="64" height="64" rx="16" fill="#FFFFFF"/>
+  <circle cx="120" cy="115" r="5" fill="#16A34A"/>
+  <rect x="115" y="126" width="10" height="22" rx="5" fill="#09090B"/>
+  <text x="172" y="142" fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif" font-size="40" font-weight="700" letter-spacing="-1">iStudy</text>
+  <!-- Headline -->
+  <text x="88" y="250" fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif" font-size="60" font-weight="800" letter-spacing="-2">Paper-simple study tracking,</text>
+  <text x="88" y="322" fill="#A1A1AA" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif" font-size="60" font-weight="800" letter-spacing="-2">right next to every page.</text>
+  <!-- Subtitle -->
+  <text x="88" y="388" fill="#A1A1AA" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif" font-size="24">4-circle chapter mastery · Auto-ticking green course circles · Exam % · Local only · Open source</text>
+  <!-- Visual Circle Row -->
+  <g transform="translate(88, 446)">
+    <rect width="460" height="84" rx="16" fill="#111114" stroke="#27272A" stroke-width="1.5"/>
+    <text x="24" y="48" fill="#FFFFFF" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif" font-size="22" font-weight="700">Calculus II</text>
+    <circle cx="290" cy="42" r="12" fill="#22C55E"/>
+    <circle cx="326" cy="42" r="12" fill="#22C55E"/>
+    <circle cx="362" cy="42" r="12" stroke="#22C55E" stroke-width="3"/>
+    <circle cx="398" cy="42" r="12" stroke="#22C55E" stroke-width="3"/>
+  </g>
+  <g transform="translate(576, 446)">
+    <rect width="536" height="84" rx="16" fill="#111114" stroke="#27272A" stroke-width="1.5"/>
+    <text x="24" y="48" fill="#E4E4E7" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif" font-size="20" font-weight="600">Ch 1 — Integration</text>
+    <circle cx="316" cy="42" r="10" fill="#3B82F6"/>
+    <circle cx="348" cy="42" r="10" fill="#F59E0B"/>
+    <circle cx="380" cy="42" r="10" fill="#8B5CF6"/>
+    <circle cx="412" cy="42" r="10" stroke="#F43F5E" stroke-width="2.5"/>
+    <rect x="444" y="25" width="68" height="34" rx="8" fill="#052E16"/>
+    <text x="478" y="48" text-anchor="middle" fill="#4ADE80" font-family="-apple-system, BlinkMacSystemFont, Inter, sans-serif" font-size="18" font-weight="700">91%</text>
+  </g>
+</svg>
