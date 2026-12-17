@@ -203,31 +203,55 @@ a {
 [data-theme="light"] .icon-sun { display: none; }
 [data-theme="dark"] .icon-moon { display: none; }
 
-/* ---------- Top Countdown Timer ---------- */
+/* ---------- Top Countdown Timer (Fluid Blue Water Tank) ---------- */
 
 .timer-bar {
   margin-bottom: 8px;
   border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
+  border-radius: 9px;
   background: var(--bg-subtle);
   overflow: hidden;
-  transition: border-color 0.15s ease;
+  transition: border-color 0.18s ease;
 }
 
 .timer-bar.is-running {
-  border-color: var(--border-strong);
+  border-color: rgba(56, 189, 248, 0.45);
+}
+
+[data-theme="light"] .timer-bar.is-running {
+  border-color: rgba(2, 132, 199, 0.45);
 }
 
 .timer-bar.is-done {
   border-color: var(--course-green);
 }
 
+.timer-stage {
+  position: relative;
+  height: 44px;
+  overflow: hidden;
+  background: var(--bg-subtle);
+}
+
+.timer-water-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 0;
+}
+
 .timer-main {
+  position: relative;
+  z-index: 1;
+  height: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 5px 8px;
+  padding: 0 9px;
 }
 
 .timer-display-btn {
@@ -236,19 +260,23 @@ a {
   gap: 7px;
   border: none;
   background: transparent;
-  padding: 2px 4px;
-  border-radius: 5px;
+  padding: 3px 6px;
+  border-radius: 6px;
   color: var(--ink);
   transition: background 0.12s ease;
 }
 
 .timer-display-btn:hover {
-  background: var(--bg-elevated);
+  background: rgba(255, 255, 255, 0.12);
+}
+
+[data-theme="light"] .timer-display-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
 }
 
 .timer-status-dot {
-  width: 6.5px;
-  height: 6.5px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--border-strong);
   flex-shrink: 0;
@@ -256,8 +284,14 @@ a {
 }
 
 .timer-bar.is-running .timer-status-dot {
-  background: var(--course-green);
+  background: #38bdf8;
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
   animation: timerPulse 1.5s ease-in-out infinite;
+}
+
+[data-theme="light"] .timer-bar.is-running .timer-status-dot {
+  background: #0284c7;
+  box-shadow: 0 0 6px rgba(2, 132, 199, 0.45);
 }
 
 .timer-bar.is-done .timer-status-dot {
@@ -271,10 +305,15 @@ a {
 
 .timer-readout {
   font-family: var(--font-mono);
-  font-size: 15px;
-  font-weight: 700;
+  font-size: 16.5px;
+  font-weight: 750;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+}
+
+[data-theme="light"] .timer-readout {
+  text-shadow: 0 1px 4px rgba(255, 255, 255, 0.85);
 }
 
 .timer-bar.is-done .timer-readout {
@@ -288,9 +327,9 @@ a {
 }
 
 .timer-play-btn {
-  width: 26px;
-  height: 24px;
-  border-radius: 5px;
+  width: 28px;
+  height: 26px;
+  border-radius: 6px;
   border: none;
   background: var(--accent-solid);
   color: var(--ink-inverse);
@@ -298,15 +337,20 @@ a {
   align-items: center;
   justify-content: center;
   padding: 0;
-  transition: opacity 0.14s ease, background 0.14s ease;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  transition: opacity 0.14s ease, background 0.14s ease, transform 0.12s ease;
 }
 
 .timer-play-btn:hover {
-  opacity: 0.86;
+  opacity: 0.9;
+}
+
+.timer-play-btn:active {
+  transform: scale(0.95);
 }
 
 .timer-bar.is-running .timer-play-btn {
-  background: var(--course-green);
+  background: #0284c7;
   color: #ffffff;
 }
 
@@ -314,22 +358,30 @@ a {
 .timer-bar.is-running .icon-play { display: none; }
 
 .timer-icon-btn {
-  width: 24px;
-  height: 24px;
-  border-radius: 5px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
   border: 1px solid transparent;
-  background: transparent;
-  color: var(--ink-secondary);
+  background: rgba(0, 0, 0, 0.22);
+  color: var(--ink);
   display: inline-flex;
   align-items: center;
   justify-content: center;
   padding: 0;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+[data-theme="light"] .timer-icon-btn {
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ink);
 }
 
 .timer-icon-btn:hover {
-  background: var(--bg-elevated);
-  color: var(--ink);
+  background: rgba(0, 0, 0, 0.42);
+}
+
+[data-theme="light"] .timer-icon-btn:hover {
+  background: rgba(255, 255, 255, 0.85);
 }
 
 .timer-icon-btn.is-active {
@@ -340,24 +392,6 @@ a {
 
 .timer-icon-btn.is-muted .icon-sound-on { display: none; }
 .timer-icon-btn:not(.is-muted) .icon-sound-off { display: none; }
-
-.timer-progress-track {
-  height: 2px;
-  width: 100%;
-  background: var(--bg-elevated);
-}
-
-.timer-progress-fill {
-  height: 100%;
-  width: 100%;
-  background: var(--ink);
-  transition: width 0.25s linear, background 0.2s ease;
-}
-
-.timer-bar.is-running .timer-progress-fill,
-.timer-bar.is-done .timer-progress-fill {
-  background: var(--course-green);
-}
 
 .timer-drawer {
   border-top: 1px solid var(--border);

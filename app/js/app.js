@@ -34,8 +34,9 @@
 
   // Top Countdown Timer DOM & runtime handle
   const timerBar = document.getElementById("timer-bar");
+  const timerStage = document.getElementById("timer-stage");
+  const timerWaterCanvas = document.getElementById("timer-water-canvas");
   const timerReadout = document.getElementById("timer-readout");
-  const timerProgressFill = document.getElementById("timer-progress-fill");
   const timerDrawer = document.getElementById("timer-drawer");
   const timerPresetsEl = document.getElementById("timer-presets");
   const timerMinInput = document.getElementById("timer-min-input");
@@ -45,6 +46,22 @@
   let timerIntervalId = null;
   let timerDrawerOpen = false;
   let timerJustFinished = false;
+
+  // Fluid Water Tank Physics Engine (1D shallow-water springs + dual swells + bubbles)
+  const WATER_COLS = 44;
+  const waterSprings = Array.from({ length: WATER_COLS }, () => ({ y: 0, v: 0 }));
+  const waterBubbles = Array.from({ length: 10 }, (_, idx) => ({
+    x: (idx + 0.5) / 10,
+    y: Math.random(),
+    r: 1.1 + (idx % 3) * 0.65,
+    speed: 0.14 + (idx % 4) * 0.055,
+    wobble: Math.random() * Math.PI * 2,
+  }));
+  let waterDisplayLevel = 1;
+  let waterPhase = 0;
+  let waterRafId = null;
+  let waterLastTs = 0;
+  let lastPointerCol = -1;
 
   function esc(str) {
     return String(str == null ? "" : str)
@@ -147,6 +164,234 @@
     return Math.max(0, Math.round(t.remainingSec));
   }
 
+  function getTimerExactFraction() {
+    const t = state && state.timer;
+    if (!t || !t.durationSec) return 1;
+    if (t.running && t.endAt) {
+      const msLeft = Math.max(0, t.endAt - Date.now());
+      return Math.max(0, Math.min(1, msLeft / (t.durationSec * 1000)));
+    }
+    return Math.max(0, Math.min(1, t.remainingSec / t.durationSec));
+  }
+
+  function splashWater(normX, force) {
+    const col = Math.max(0, Math.min(WATER_COLS - 1, Math.round(normX * (WATER_COLS - 1))));
+    waterSprings[col].v += force;
+    if (col > 0) waterSprings[col - 1].v += force * 0.55;
+    if (col < WATER_COLS - 1) waterSprings[col + 1].v += force * 0.55;
+  }
+
+  function sloshWater(strength) {
+    const s = strength || 3.2;
+    for (let i = 0; i < WATER_COLS; i++) {
+      const u = i / (WATER_COLS - 1);
+      waterSprings[i].v += Math.sin(u * Math.PI * 2.5) * s;
+    }
+  }
+
+  function stepAndDrawWater(ts) {
+    waterRafId = null;
+    if (document.visibilityState === "hidden" || !timerWaterCanvas || !timerStage) return;
+
+    const dt = waterLastTs ? Math.min(0.032, (ts - waterLastTs) / 1000) : 0.016;
+    waterLastTs = ts;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = timerStage.getBoundingClientRect();
+    const w = Math.max(1, Math.round(rect.width));
+    const h = Math.max(1, Math.round(rect.height));
+
+    if (timerWaterCanvas.width !== Math.round(w * dpr) || timerWaterCanvas.height !== Math.round(h * dpr)) {
+      timerWaterCanvas.width = Math.round(w * dpr);
+      timerWaterCanvas.height = Math.round(h * dpr);
+    }
+
+    const ctx = timerWaterCanvas.getContext("2d");
+    if (!ctx) return;
+
+    const isRunning = Boolean(state && state.timer && state.timer.running);
+    const targetLevel = getTimerExactFraction();
+
+    // Smooth vertical drain/refill easing
+    const lerpRate = Math.min(1, dt * 6.5);
+    waterDisplayLevel += (targetLevel - waterDisplayLevel) * lerpRate;
+    if (Math.abs(targetLevel - waterDisplayLevel) < 0.0004) {
+      waterDisplayLevel = targetLevel;
+    }
+
+    // Advance organic wave phase (livelier while counting down, calm gentle sway when paused)
+    waterPhase += dt * (isRunning ? 2.8 : 1.35);
+
+    // 1D Shallow-water spring simulation
+    const tension = 0.045;
+    const damping = 0.92;
+    const spread = 0.24;
+    const scaleStep = dt * 60;
+
+    for (let i = 0; i < WATER_COLS; i++) {
+      const sp = waterSprings[i];
+      const accel = -tension * sp.y;
+      sp.v = (sp.v + accel * scaleStep) * Math.pow(damping, scaleStep);
+      sp.y += sp.v * scaleStep;
+      if (sp.y > 10) sp.y = 10;
+      if (sp.y < -10) sp.y = -10;
+    }
+
+    const leftDeltas = new Array(WATER_COLS).fill(0);
+    const rightDeltas = new Array(WATER_COLS).fill(0);
+    for (let pass = 0; pass < 3; pass++) {
+      for (let i = 0; i < WATER_COLS; i++) {
+        if (i > 0) {
+          leftDeltas[i] = spread * (waterSprings[i].y - waterSprings[i - 1].y);
+          waterSprings[i - 1].v += leftDeltas[i] * 0.5;
+        }
+        if (i < WATER_COLS - 1) {
+          rightDeltas[i] = spread * (waterSprings[i].y - waterSprings[i + 1].y);
+          waterSprings[i + 1].v += rightDeltas[i] * 0.5;
+        }
+      }
+      for (let i = 0; i < WATER_COLS; i++) {
+        if (i > 0) waterSprings[i - 1].y += leftDeltas[i] * 0.5;
+        if (i < WATER_COLS - 1) waterSprings[i + 1].y += rightDeltas[i] * 0.5;
+      }
+    }
+
+    ctx.save();
+    ctx.scale(dpr, dpr);
+    ctx.clearRect(0, 0, w, h);
+
+    const lvl = waterDisplayLevel;
+    if (lvl > 0.002) {
+      const isDark = document.documentElement.getAttribute("data-theme") !== "light";
+      // Keep top wave crests visible even at 100% fill (~92% tank height), draining smoothly to bottom (0%)
+      const maxFillRatio = 0.92;
+      const baseSurfaceY = h - lvl * (h * maxFillRatio);
+      const ampScale = Math.min(1, lvl * 4.5); // taper wave height smoothly near empty
+      const frontAmp = (isRunning ? 3.1 : 1.75) * ampScale;
+      const backAmp = (isRunning ? 2.6 : 1.4) * ampScale;
+
+      // Helper to compute front & back wave y-coordinates
+      const frontPts = [];
+      const backPts = [];
+      for (let i = 0; i < WATER_COLS; i++) {
+        const u = i / (WATER_COLS - 1);
+        const x = u * w;
+        const primary =
+          Math.sin(u * Math.PI * 3.2 - waterPhase) * frontAmp +
+          Math.sin(u * Math.PI * 5.6 + waterPhase * 1.35) * (frontAmp * 0.42);
+        const secondary =
+          Math.sin(u * Math.PI * 2.8 + waterPhase * 0.85 + 1.4) * backAmp +
+          Math.cos(u * Math.PI * 4.9 - waterPhase * 1.1) * (backAmp * 0.35);
+        const springY = waterSprings[i].y * ampScale;
+
+        frontPts.push({ x, y: Math.max(1.5, Math.min(h + 2, baseSurfaceY + primary + springY)) });
+        backPts.push({ x, y: Math.max(1.5, Math.min(h + 2, baseSurfaceY - 1.2 + secondary + springY * 0.55)) });
+      }
+
+      // 1. Back translucent ocean wave layer (depth)
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      ctx.lineTo(backPts[0].x, backPts[0].y);
+      for (let i = 0; i < backPts.length - 1; i++) {
+        const mx = (backPts[i].x + backPts[i + 1].x) * 0.5;
+        const my = (backPts[i].y + backPts[i + 1].y) * 0.5;
+        ctx.quadraticCurveTo(backPts[i].x, backPts[i].y, mx, my);
+      }
+      ctx.lineTo(w, backPts[backPts.length - 1].y);
+      ctx.lineTo(w, h);
+      ctx.closePath();
+
+      const backGrad = ctx.createLinearGradient(0, Math.max(0, baseSurfaceY - 6), 0, h);
+      if (isDark) {
+        backGrad.addColorStop(0, "rgba(56, 189, 248, 0.24)");
+        backGrad.addColorStop(1, "rgba(29, 78, 216, 0.42)");
+      } else {
+        backGrad.addColorStop(0, "rgba(56, 189, 248, 0.20)");
+        backGrad.addColorStop(1, "rgba(37, 99, 235, 0.28)");
+      }
+      ctx.fillStyle = backGrad;
+      ctx.fill();
+
+      // 2. Front luminous blue liquid wave body
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      ctx.lineTo(frontPts[0].x, frontPts[0].y);
+      for (let i = 0; i < frontPts.length - 1; i++) {
+        const mx = (frontPts[i].x + frontPts[i + 1].x) * 0.5;
+        const my = (frontPts[i].y + frontPts[i + 1].y) * 0.5;
+        ctx.quadraticCurveTo(frontPts[i].x, frontPts[i].y, mx, my);
+      }
+      ctx.lineTo(w, frontPts[frontPts.length - 1].y);
+      ctx.lineTo(w, h);
+      ctx.closePath();
+
+      const frontGrad = ctx.createLinearGradient(0, Math.max(0, baseSurfaceY - 4), 0, h);
+      if (isDark) {
+        frontGrad.addColorStop(0, "rgba(56, 189, 248, 0.58)");
+        frontGrad.addColorStop(0.45, "rgba(14, 165, 233, 0.52)");
+        frontGrad.addColorStop(1, "rgba(37, 99, 235, 0.68)");
+      } else {
+        frontGrad.addColorStop(0, "rgba(56, 189, 248, 0.36)");
+        frontGrad.addColorStop(0.5, "rgba(14, 165, 233, 0.32)");
+        frontGrad.addColorStop(1, "rgba(37, 99, 235, 0.40)");
+      }
+      ctx.fillStyle = frontGrad;
+      ctx.fill();
+
+      // 3. Subtle rising micro-bubbles clipped inside front wave body
+      if (lvl > 0.12) {
+        ctx.save();
+        ctx.clip();
+        for (const b of waterBubbles) {
+          b.y -= dt * b.speed * (isRunning ? 1.35 : 0.45);
+          b.wobble += dt * 2.4;
+          if (b.y < 0) {
+            b.y = 1.05;
+            b.x = 0.06 + Math.random() * 0.88;
+          }
+          const bx = b.x * w + Math.sin(b.wobble) * 3.5;
+          const by = baseSurfaceY + b.y * (h - baseSurfaceY);
+          if (by > baseSurfaceY + 2 && by < h - 1) {
+            ctx.beginPath();
+            ctx.arc(bx, by, b.r, 0, Math.PI * 2);
+            ctx.fillStyle = isDark ? "rgba(224, 242, 254, 0.34)" : "rgba(255, 255, 255, 0.55)";
+            ctx.fill();
+          }
+        }
+        ctx.restore();
+      }
+
+      // 4. Crisp specular meniscus highlight along the top liquid edge
+      ctx.beginPath();
+      ctx.moveTo(frontPts[0].x, frontPts[0].y);
+      for (let i = 0; i < frontPts.length - 1; i++) {
+        const mx = (frontPts[i].x + frontPts[i + 1].x) * 0.5;
+        const my = (frontPts[i].y + frontPts[i + 1].y) * 0.5;
+        ctx.quadraticCurveTo(frontPts[i].x, frontPts[i].y, mx, my);
+      }
+      ctx.lineTo(w, frontPts[frontPts.length - 1].y);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = isDark ? "rgba(186, 230, 253, 0.82)" : "rgba(2, 132, 199, 0.65)";
+      ctx.stroke();
+    }
+
+    ctx.restore();
+    waterRafId = requestAnimationFrame(stepAndDrawWater);
+  }
+
+  function startWaterLoop() {
+    if (waterRafId || !timerWaterCanvas) return;
+    waterLastTs = 0;
+    waterRafId = requestAnimationFrame(stepAndDrawWater);
+  }
+
+  function stopWaterLoop() {
+    if (waterRafId) {
+      cancelAnimationFrame(waterRafId);
+      waterRafId = null;
+    }
+  }
+
   function playTimerChime() {
     if (!state.timer || !state.timer.sound) return;
     try {
@@ -185,10 +430,8 @@
     if (!state || !state.timer || !timerBar) return;
     const t = state.timer;
     const rem = getTimerRemainingSec();
-    const pct = t.durationSec > 0 ? Math.max(0, Math.min(100, (rem / t.durationSec) * 100)) : 0;
 
     timerReadout.textContent = formatTimer(rem);
-    timerProgressFill.style.width = `${pct}%`;
     timerBar.classList.toggle("is-running", Boolean(t.running));
     timerBar.classList.toggle("is-done", timerJustFinished || rem === 0);
     timerDrawer.hidden = !timerDrawerOpen;
@@ -196,7 +439,6 @@
     timerSoundBtn.classList.toggle("is-muted", !t.sound);
 
     if (timerDrawerOpen) {
-      const activeMin = Math.round(t.durationSec / 60);
       timerPresetsEl.innerHTML = (t.presets || [15, 25, 45, 60])
         .map(
           (m) =>
@@ -208,8 +450,8 @@
         timerMinInput.value = String(Math.floor(t.durationSec / 60));
         timerSecInput.value = String(t.durationSec % 60).padStart(2, "0");
       }
-      void activeMin;
     }
+    startWaterLoop();
   }
 
   async function handleTimerComplete() {
@@ -260,11 +502,13 @@
       t.running = false;
       t.endAt = null;
       stopTimerInterval();
+      sloshWater(2.2);
     } else {
       if (t.remainingSec <= 0) t.remainingSec = t.durationSec;
       t.running = true;
       t.endAt = Date.now() + t.remainingSec * 1000;
       ensureTimerTicker();
+      sloshWater(3.4);
     }
     await persist(false, { skipAutoSnapshot: true });
     renderTimer();
@@ -277,6 +521,7 @@
     t.running = false;
     t.endAt = null;
     t.remainingSec = t.durationSec;
+    sloshWater(4.2);
     await persist(false, { skipAutoSnapshot: true });
     renderTimer();
   }
@@ -290,6 +535,7 @@
     t.endAt = null;
     t.durationSec = clamped;
     t.remainingSec = clamped;
+    sloshWater(3.8);
     await persist(false, { skipAutoSnapshot: true });
     renderTimer();
   }
@@ -305,6 +551,7 @@
       t.remainingSec += addSec;
       if (t.remainingSec > t.durationSec) t.durationSec = t.remainingSec;
     }
+    sloshWater(3.6);
     await persist(false, { skipAutoSnapshot: true });
     renderTimer();
   }
@@ -1512,6 +1759,23 @@
       renderTimer();
     });
 
+    // Interactive water ripples on pointer glide over the timer tank
+    if (timerStage) {
+      timerStage.addEventListener("mousemove", (e) => {
+        const rect = timerStage.getBoundingClientRect();
+        if (!rect.width) return;
+        const normX = (e.clientX - rect.left) / rect.width;
+        const col = Math.round(normX * (WATER_COLS - 1));
+        if (col !== lastPointerCol) {
+          lastPointerCol = col;
+          splashWater(normX, 1.35);
+        }
+      });
+      timerStage.addEventListener("mouseleave", () => {
+        lastPointerCol = -1;
+      });
+    }
+
     periodSelect.addEventListener("change", async () => {
       state.activePeriodId = periodSelect.value;
       showAddCourseForm = false;
@@ -1532,7 +1796,12 @@
     window.addEventListener("beforeunload", flushNow);
     window.addEventListener("pagehide", flushNow);
     document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "hidden") flushNow();
+      if (document.visibilityState === "hidden") {
+        flushNow();
+        stopWaterLoop();
+      } else {
+        startWaterLoop();
+      }
     });
 
     // Study view clicks
@@ -1940,6 +2209,7 @@
 
   async function init() {
     state = await Storage.loadState();
+    waterDisplayLevel = getTimerExactFraction();
     applyTheme();
     bindGlobalEvents();
     if (state.timer && state.timer.running) {
@@ -1950,6 +2220,7 @@
       }
     }
     render();
+    startWaterLoop();
     const recoveredFrom = Storage.getLastRecoverySource();
     if (recoveredFrom) {
       showToast("Data recovered", true);
