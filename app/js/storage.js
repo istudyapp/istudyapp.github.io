@@ -66,6 +66,18 @@
     return d.getTime();
   }
 
+  function createDefaultTimer() {
+    return {
+      durationSec: 25 * 60,
+      remainingSec: 25 * 60,
+      running: false,
+      endAt: null,
+      sound: true,
+      presets: [15, 25, 45, 60],
+      completedSessions: 0,
+    };
+  }
+
   function createDefaultSettings() {
     return {
       theme: "dark", // Pure Black default
@@ -313,6 +325,7 @@
       updatedAt: Date.now(),
       isSampleData: false,
       settings: createDefaultSettings(),
+      timer: createDefaultTimer(),
       activePeriodId: p1Id,
       periods: [period1, period2],
       history,
@@ -326,6 +339,7 @@
       updatedAt: Date.now(),
       isSampleData: false,
       settings: createDefaultSettings(),
+      timer: createDefaultTimer(),
       activePeriodId: pId,
       periods: [
         {
@@ -548,11 +562,32 @@
 
     const history = Array.isArray(raw.history) ? raw.history.slice(-2500) : [];
 
+    const rawTimer = raw.timer && typeof raw.timer === "object" ? raw.timer : {};
+    const defTimer = createDefaultTimer();
+    const durationSec = Math.max(10, Math.min(24 * 3600, Math.round(Number(rawTimer.durationSec) || defTimer.durationSec)));
+    const remainingSec = Math.max(0, Math.min(durationSec, Math.round(
+      rawTimer.remainingSec != null ? Number(rawTimer.remainingSec) : durationSec
+    )));
+    const presets = Array.isArray(rawTimer.presets) && rawTimer.presets.length > 0
+      ? rawTimer.presets.map((n) => Math.max(1, Math.min(360, Math.round(Number(n) || 25)))).slice(0, 6)
+      : defTimer.presets;
+
+    const timer = {
+      durationSec,
+      remainingSec,
+      running: Boolean(rawTimer.running && rawTimer.endAt),
+      endAt: rawTimer.running && rawTimer.endAt ? Number(rawTimer.endAt) : null,
+      sound: rawTimer.sound !== undefined ? Boolean(rawTimer.sound) : true,
+      presets,
+      completedSessions: Math.max(0, Math.round(Number(rawTimer.completedSessions) || 0)),
+    };
+
     return {
       version: 1,
       updatedAt: Number(raw.updatedAt) || Date.now(),
       isSampleData: false,
       settings,
+      timer,
       activePeriodId,
       periods,
       history,
@@ -707,6 +742,7 @@
         updatedAt: state.updatedAt,
         activePeriodId: state.activePeriodId,
         settings: state.settings,
+        timer: state.timer,
         periods: state.periods,
         history: (state.history || []).slice(-120),
       };

@@ -203,6 +203,246 @@ a {
 [data-theme="light"] .icon-sun { display: none; }
 [data-theme="dark"] .icon-moon { display: none; }
 
+/* ---------- Top Countdown Timer ---------- */
+
+.timer-bar {
+  margin-bottom: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-subtle);
+  overflow: hidden;
+  transition: border-color 0.15s ease;
+}
+
+.timer-bar.is-running {
+  border-color: var(--border-strong);
+}
+
+.timer-bar.is-done {
+  border-color: var(--course-green);
+}
+
+.timer-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+}
+
+.timer-display-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border: none;
+  background: transparent;
+  padding: 2px 4px;
+  border-radius: 5px;
+  color: var(--ink);
+  transition: background 0.12s ease;
+}
+
+.timer-display-btn:hover {
+  background: var(--bg-elevated);
+}
+
+.timer-status-dot {
+  width: 6.5px;
+  height: 6.5px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  flex-shrink: 0;
+  transition: background 0.15s ease;
+}
+
+.timer-bar.is-running .timer-status-dot {
+  background: var(--course-green);
+  animation: timerPulse 1.5s ease-in-out infinite;
+}
+
+.timer-bar.is-done .timer-status-dot {
+  background: var(--course-green);
+}
+
+@keyframes timerPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.45; transform: scale(0.82); }
+}
+
+.timer-readout {
+  font-family: var(--font-mono);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-bar.is-done .timer-readout {
+  color: var(--course-green);
+}
+
+.timer-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.timer-play-btn {
+  width: 26px;
+  height: 24px;
+  border-radius: 5px;
+  border: none;
+  background: var(--accent-solid);
+  color: var(--ink-inverse);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: opacity 0.14s ease, background 0.14s ease;
+}
+
+.timer-play-btn:hover {
+  opacity: 0.86;
+}
+
+.timer-bar.is-running .timer-play-btn {
+  background: var(--course-green);
+  color: #ffffff;
+}
+
+.timer-bar:not(.is-running) .icon-pause { display: none; }
+.timer-bar.is-running .icon-play { display: none; }
+
+.timer-icon-btn {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  transition: background 0.12s ease, color 0.12s ease;
+}
+
+.timer-icon-btn:hover {
+  background: var(--bg-elevated);
+  color: var(--ink);
+}
+
+.timer-icon-btn.is-active {
+  background: var(--bg-elevated);
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+.timer-icon-btn.is-muted .icon-sound-on { display: none; }
+.timer-icon-btn:not(.is-muted) .icon-sound-off { display: none; }
+
+.timer-progress-track {
+  height: 2px;
+  width: 100%;
+  background: var(--bg-elevated);
+}
+
+.timer-progress-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--ink);
+  transition: width 0.25s linear, background 0.2s ease;
+}
+
+.timer-bar.is-running .timer-progress-fill,
+.timer-bar.is-done .timer-progress-fill {
+  background: var(--course-green);
+}
+
+.timer-drawer {
+  border-top: 1px solid var(--border);
+  padding: 7px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--bg);
+}
+
+.timer-drawer[hidden] {
+  display: none;
+}
+
+.timer-presets {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.timer-preset-chip {
+  flex: 1;
+  min-width: 40px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 0.12s ease, background 0.12s ease, color 0.12s ease;
+}
+
+.timer-preset-chip:hover {
+  border-color: var(--border-strong);
+  color: var(--ink);
+}
+
+.timer-preset-chip.is-active {
+  background: var(--accent-solid);
+  color: var(--ink-inverse);
+  border-color: var(--accent-solid);
+}
+
+.timer-custom-form {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.timer-inputs {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex: 1;
+}
+
+.timer-num-input {
+  width: 44px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.timer-num-input:focus {
+  outline: none;
+  border-color: var(--ink);
+}
+
+.timer-colon {
+  font-family: var(--font-mono);
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
 /* Period Selector */
 .period-bar {
   display: flex;

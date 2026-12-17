@@ -283,7 +283,11 @@
     });
 
     const studyEvents = filtered.filter(
-      (e) => e.type === "chapter_tick" || e.type === "course_round_complete" || e.type === "score_update"
+      (e) =>
+        e.type === "chapter_tick" ||
+        e.type === "course_round_complete" ||
+        e.type === "score_update" ||
+        e.type === "timer_complete"
     );
 
     const countByDay = Object.create(null);

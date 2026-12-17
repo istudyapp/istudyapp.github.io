@@ -31,6 +31,50 @@
         </div>
       </div>
 
+      <!-- Top Customizable Countdown Timer -->
+      <div id="timer-bar" class="timer-bar">
+        <div class="timer-main">
+          <button id="btn-timer-custom" class="timer-display-btn" type="button" aria-label="Customize timer">
+            <span id="timer-dot" class="timer-status-dot"></span>
+            <span id="timer-readout" class="timer-readout">25:00</span>
+          </button>
+
+          <div class="timer-actions">
+            <button id="btn-timer-toggle" class="timer-play-btn" type="button" aria-label="Start or pause timer">
+              <svg class="icon-play" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+              <svg class="icon-pause" width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>
+            </button>
+            <button id="btn-timer-reset" class="timer-icon-btn" type="button" aria-label="Reset timer">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            </button>
+            <button id="btn-timer-edit" class="timer-icon-btn" type="button" aria-label="Timer options">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" x2="20" y1="21" y2="21"/><line x1="4" x2="20" y1="14" y2="14"/><line x1="4" x2="20" y1="7" y2="7"/><circle cx="9" cy="7" r="2" fill="currentColor"/><circle cx="15" cy="14" r="2" fill="currentColor"/><circle cx="11" cy="21" r="2" fill="currentColor"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="timer-progress-track" aria-hidden="true">
+          <div id="timer-progress-fill" class="timer-progress-fill"></div>
+        </div>
+
+        <div id="timer-drawer" class="timer-drawer" hidden>
+          <div id="timer-presets" class="timer-presets"></div>
+          <form id="timer-custom-form" class="timer-custom-form">
+            <div class="timer-inputs">
+              <input id="timer-min-input" class="timer-num-input" type="number" min="0" max="360" step="1" value="25" aria-label="Minutes" />
+              <span class="timer-colon">:</span>
+              <input id="timer-sec-input" class="timer-num-input" type="number" min="0" max="59" step="1" value="00" aria-label="Seconds" />
+            </div>
+            <button class="btn-xs btn-solid" type="submit">Set</button>
+            <button id="btn-timer-plus5" class="btn-xs btn-outline" type="button">+5m</button>
+            <button id="btn-timer-sound" class="timer-icon-btn" type="button" aria-label="Sound">
+              <svg class="icon-sound-on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+              <svg class="icon-sound-off" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>
+            </button>
+          </form>
+        </div>
+      </div>
+
       <!-- Period Selector Bar -->
       <div class="period-bar">
         <div class="period-select-wrap">

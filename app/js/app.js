@@ -32,6 +32,20 @@
   const toastContainer = document.getElementById("toast-container");
   const importFileInput = document.getElementById("import-file-input");
 
+  // Top Countdown Timer DOM & runtime handle
+  const timerBar = document.getElementById("timer-bar");
+  const timerReadout = document.getElementById("timer-readout");
+  const timerProgressFill = document.getElementById("timer-progress-fill");
+  const timerDrawer = document.getElementById("timer-drawer");
+  const timerPresetsEl = document.getElementById("timer-presets");
+  const timerMinInput = document.getElementById("timer-min-input");
+  const timerSecInput = document.getElementById("timer-sec-input");
+  const timerEditBtn = document.getElementById("btn-timer-edit");
+  const timerSoundBtn = document.getElementById("btn-timer-sound");
+  let timerIntervalId = null;
+  let timerDrawerOpen = false;
+  let timerJustFinished = false;
+
   function esc(str) {
     return String(str == null ? "" : str)
       .replace(/&/g, "&amp;")
@@ -108,6 +122,191 @@
   function checkIconSVG(size) {
     const s = size || 10;
     return `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>`;
+  }
+
+  /* ========================================================================
+     TOP COUNTDOWN TIMER
+     ======================================================================== */
+
+  function formatTimer(totalSec) {
+    const clamped = Math.max(0, Math.round(totalSec));
+    const hrs = Math.floor(clamped / 3600);
+    const mins = Math.floor((clamped % 3600) / 60);
+    const secs = clamped % 60;
+    const pad = (n) => String(n).padStart(2, "0");
+    if (hrs > 0) return `${hrs}:${pad(mins)}:${pad(secs)}`;
+    return `${pad(mins)}:${pad(secs)}`;
+  }
+
+  function getTimerRemainingSec() {
+    const t = state.timer;
+    if (!t) return 1500;
+    if (t.running && t.endAt) {
+      return Math.max(0, Math.ceil((t.endAt - Date.now()) / 1000));
+    }
+    return Math.max(0, Math.round(t.remainingSec));
+  }
+
+  function playTimerChime() {
+    if (!state.timer || !state.timer.sound) return;
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const notes = [587.33, 880]; // crisp D5 -> A5 chime
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        const start = ctx.currentTime + idx * 0.16;
+        gain.gain.setValueAtTime(0.001, start);
+        gain.gain.exponentialRampToValueAtTime(0.16, start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.42);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(start);
+        osc.stop(start + 0.45);
+      });
+      setTimeout(() => ctx.close().catch(() => {}), 1000);
+    } catch {
+      // Audio playback blocked or unavailable
+    }
+  }
+
+  function stopTimerInterval() {
+    if (timerIntervalId) {
+      clearInterval(timerIntervalId);
+      timerIntervalId = null;
+    }
+  }
+
+  function renderTimer() {
+    if (!state || !state.timer || !timerBar) return;
+    const t = state.timer;
+    const rem = getTimerRemainingSec();
+    const pct = t.durationSec > 0 ? Math.max(0, Math.min(100, (rem / t.durationSec) * 100)) : 0;
+
+    timerReadout.textContent = formatTimer(rem);
+    timerProgressFill.style.width = `${pct}%`;
+    timerBar.classList.toggle("is-running", Boolean(t.running));
+    timerBar.classList.toggle("is-done", timerJustFinished || rem === 0);
+    timerDrawer.hidden = !timerDrawerOpen;
+    timerEditBtn.classList.toggle("is-active", timerDrawerOpen);
+    timerSoundBtn.classList.toggle("is-muted", !t.sound);
+
+    if (timerDrawerOpen) {
+      const activeMin = Math.round(t.durationSec / 60);
+      timerPresetsEl.innerHTML = (t.presets || [15, 25, 45, 60])
+        .map(
+          (m) =>
+            `<button type="button" class="timer-preset-chip ${t.durationSec === m * 60 ? "is-active" : ""}" data-timer-preset="${m}">${m}m</button>`
+        )
+        .join("");
+
+      if (document.activeElement !== timerMinInput && document.activeElement !== timerSecInput) {
+        timerMinInput.value = String(Math.floor(t.durationSec / 60));
+        timerSecInput.value = String(t.durationSec % 60).padStart(2, "0");
+      }
+      void activeMin;
+    }
+  }
+
+  async function handleTimerComplete() {
+    stopTimerInterval();
+    const t = state.timer;
+    const mins = Math.max(1, Math.round(t.durationSec / 60));
+    t.running = false;
+    t.remainingSec = 0;
+    t.endAt = null;
+    t.completedSessions = (t.completedSessions || 0) + 1;
+    timerJustFinished = true;
+
+    const period = getActivePeriod();
+    state.history.push(
+      Logic.createHistoryEvent({
+        periodId: period ? period.id : null,
+        periodTitle: period ? period.title : "",
+        courseName: `${mins}m Timer`,
+        type: "timer_complete",
+        value: mins,
+      })
+    );
+
+    playTimerChime();
+    showToast(`${mins}m complete`, true);
+    await persist(true, { skipAutoSnapshot: true });
+    renderTimer();
+  }
+
+  function ensureTimerTicker() {
+    stopTimerInterval();
+    if (!state.timer || !state.timer.running) return;
+    timerIntervalId = setInterval(() => {
+      const rem = getTimerRemainingSec();
+      if (rem <= 0) {
+        handleTimerComplete();
+      } else {
+        renderTimer();
+      }
+    }, 250);
+  }
+
+  async function toggleTimerRun() {
+    const t = state.timer;
+    timerJustFinished = false;
+    if (t.running) {
+      t.remainingSec = getTimerRemainingSec();
+      t.running = false;
+      t.endAt = null;
+      stopTimerInterval();
+    } else {
+      if (t.remainingSec <= 0) t.remainingSec = t.durationSec;
+      t.running = true;
+      t.endAt = Date.now() + t.remainingSec * 1000;
+      ensureTimerTicker();
+    }
+    await persist(false, { skipAutoSnapshot: true });
+    renderTimer();
+  }
+
+  async function resetTimer() {
+    const t = state.timer;
+    stopTimerInterval();
+    timerJustFinished = false;
+    t.running = false;
+    t.endAt = null;
+    t.remainingSec = t.durationSec;
+    await persist(false, { skipAutoSnapshot: true });
+    renderTimer();
+  }
+
+  async function setTimerDurationSec(seconds) {
+    const clamped = Math.max(10, Math.min(360 * 60, Math.round(seconds)));
+    const t = state.timer;
+    stopTimerInterval();
+    timerJustFinished = false;
+    t.running = false;
+    t.endAt = null;
+    t.durationSec = clamped;
+    t.remainingSec = clamped;
+    await persist(false, { skipAutoSnapshot: true });
+    renderTimer();
+  }
+
+  async function addFiveMinutesToTimer() {
+    const t = state.timer;
+    timerJustFinished = false;
+    const addSec = 300;
+    if (t.running && t.endAt) {
+      t.endAt += addSec * 1000;
+      t.durationSec = Math.max(t.durationSec, getTimerRemainingSec());
+    } else {
+      t.remainingSec += addSec;
+      if (t.remainingSec > t.durationSec) t.durationSec = t.remainingSec;
+    }
+    await persist(false, { skipAutoSnapshot: true });
+    renderTimer();
   }
 
   /* ========================================================================
@@ -520,6 +719,7 @@
           <option value="chapter_tick" ${historyTypeFilter === "chapter_tick" ? "selected" : ""}>Ticks</option>
           <option value="course_round_complete" ${historyTypeFilter === "course_round_complete" ? "selected" : ""}>Courses</option>
           <option value="score_update" ${historyTypeFilter === "score_update" ? "selected" : ""}>Exams</option>
+          <option value="timer_complete" ${historyTypeFilter === "timer_complete" ? "selected" : ""}>Timer</option>
         </select>
       </div>
     `;
@@ -632,6 +832,9 @@
     } else if (evt.type === "score_update") {
       dotColor = "var(--ink)";
       title = `${esc(evt.chapterName || "Chapter")} · <strong>${evt.value}%</strong>`;
+    } else if (evt.type === "timer_complete") {
+      dotColor = "var(--course-green)";
+      title = `Countdown · <strong>${evt.value}m</strong>`;
     } else {
       title = esc(evt.courseName || "Updated");
     }
@@ -1238,6 +1441,7 @@
   }
 
   function render() {
+    renderTimer();
     renderPeriodSelect();
     applyFooterLinks();
     if (activeTab === "study") renderStudyView();
@@ -1262,6 +1466,50 @@
 
     document.getElementById("btn-footer-vault").addEventListener("click", () => {
       openSettingsModal(true);
+    });
+
+    // Top Countdown Timer controls
+    document.getElementById("btn-timer-toggle").addEventListener("click", () => {
+      toggleTimerRun();
+    });
+
+    document.getElementById("btn-timer-reset").addEventListener("click", () => {
+      resetTimer();
+    });
+
+    const toggleDrawer = () => {
+      timerDrawerOpen = !timerDrawerOpen;
+      renderTimer();
+    };
+
+    document.getElementById("btn-timer-custom").addEventListener("click", toggleDrawer);
+    timerEditBtn.addEventListener("click", toggleDrawer);
+
+    timerPresetsEl.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-timer-preset]");
+      if (!btn) return;
+      setTimerDurationSec(Number(btn.dataset.timerPreset) * 60);
+    });
+
+    document.getElementById("timer-custom-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const mins = Math.max(0, Math.min(360, Number(timerMinInput.value) || 0));
+      const secs = Math.max(0, Math.min(59, Number(timerSecInput.value) || 0));
+      const total = mins * 60 + secs;
+      if (total < 10) return;
+      setTimerDurationSec(total);
+      timerDrawerOpen = false;
+      renderTimer();
+    });
+
+    document.getElementById("btn-timer-plus5").addEventListener("click", () => {
+      addFiveMinutesToTimer();
+    });
+
+    timerSoundBtn.addEventListener("click", async () => {
+      state.timer.sound = !state.timer.sound;
+      await persist(false, { skipAutoSnapshot: true });
+      renderTimer();
     });
 
     periodSelect.addEventListener("change", async () => {
@@ -1694,6 +1942,13 @@
     state = await Storage.loadState();
     applyTheme();
     bindGlobalEvents();
+    if (state.timer && state.timer.running) {
+      if (getTimerRemainingSec() <= 0) {
+        await handleTimerComplete();
+      } else {
+        ensureTimerTicker();
+      }
+    }
     render();
     const recoveredFrom = Storage.getLastRecoverySource();
     if (recoveredFrom) {
