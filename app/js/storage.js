@@ -610,10 +610,18 @@
     }
   }
 
-  // IndexedDB Vault Mirror (survives extension storage hiccups / web preview cache quirks)
+  // IndexedDB Vault Mirror (with safety timeout so restricted/incognito frames never stall)
   function openIDB() {
     return new Promise((resolve) => {
       if (typeof indexedDB === "undefined") return resolve(null);
+      let settled = false;
+      const done = (val) => {
+        if (!settled) {
+          settled = true;
+          resolve(val);
+        }
+      };
+      const timer = setTimeout(() => done(null), 350);
       try {
         const req = indexedDB.open(IDB_NAME, 1);
         req.onupgradeneeded = () => {
@@ -622,10 +630,21 @@
             db.createObjectStore(IDB_STORE);
           }
         };
-        req.onsuccess = () => resolve(req.result);
-        req.onerror = () => resolve(null);
+        req.onsuccess = () => {
+          clearTimeout(timer);
+          done(req.result);
+        };
+        req.onerror = () => {
+          clearTimeout(timer);
+          done(null);
+        };
+        req.onblocked = () => {
+          clearTimeout(timer);
+          done(null);
+        };
       } catch {
-        resolve(null);
+        clearTimeout(timer);
+        done(null);
       }
     });
   }
@@ -634,13 +653,22 @@
     const db = await openIDB();
     if (!db) return null;
     return new Promise((resolve) => {
+      let settled = false;
+      const done = (val) => {
+        if (!settled) {
+          settled = true;
+          resolve(val);
+        }
+      };
+      const timer = setTimeout(() => done(null), 350);
       try {
         const tx = db.transaction(IDB_STORE, "readonly");
         const req = tx.objectStore(IDB_STORE).get(key);
-        req.onsuccess = () => resolve(req.result || null);
-        req.onerror = () => resolve(null);
+        req.onsuccess = () => { clearTimeout(timer); done(req.result || null); };
+        req.onerror = () => { clearTimeout(timer); done(null); };
       } catch {
-        resolve(null);
+        clearTimeout(timer);
+        done(null);
       }
     });
   }
@@ -649,13 +677,22 @@
     const db = await openIDB();
     if (!db) return false;
     return new Promise((resolve) => {
+      let settled = false;
+      const done = (val) => {
+        if (!settled) {
+          settled = true;
+          resolve(val);
+        }
+      };
+      const timer = setTimeout(() => done(false), 350);
       try {
         const tx = db.transaction(IDB_STORE, "readwrite");
         tx.objectStore(IDB_STORE).put(value, key);
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = () => resolve(false);
+        tx.oncomplete = () => { clearTimeout(timer); done(true); };
+        tx.onerror = () => { clearTimeout(timer); done(false); };
       } catch {
-        resolve(false);
+        clearTimeout(timer);
+        done(false);
       }
     });
   }
