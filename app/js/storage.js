@@ -89,6 +89,9 @@
       showExamPercent: true,
       showMiniProgress: true,
       compactMode: false,
+      vibe: "none", // "none" | "fireplace"
+      vibeSound: true,
+      vibeVolume: 0.55,
       links: { ...DEFAULT_LINKS },
     };
   }
@@ -489,6 +492,12 @@
       ...(raw.settings || {}),
       links: { ...DEFAULT_LINKS, ...((raw.settings && raw.settings.links) || {}) },
     };
+
+    const allowedVibes = ["none", "fireplace"];
+    settings.vibe = allowedVibes.includes(settings.vibe) ? settings.vibe : "none";
+    settings.vibeSound = settings.vibeSound !== undefined ? Boolean(settings.vibeSound) : true;
+    const vv = settings.vibeVolume != null ? Number(settings.vibeVolume) : 0.55;
+    settings.vibeVolume = Number.isFinite(vv) ? Math.max(0.05, Math.min(1, vv)) : 0.55;
 
     const roundsCount = Math.max(1, Math.min(6, Number(settings.roundsCount) || 4));
     settings.roundsCount = roundsCount;

@@ -48,8 +48,16 @@
   const timerSoundBtn = document.getElementById("btn-timer-sound");
   const ambientPillsEl = document.getElementById("ambient-pills");
   const ambientVolInput = document.getElementById("ambient-volume");
+  const vibeBackdrop = document.getElementById("vibe-backdrop");
+  const vibeVideo = document.getElementById("vibe-video");
+  const vibeBtn = document.getElementById("btn-vibe");
+  const vibeBar = document.getElementById("vibe-bar");
+  const vibePillsEl = document.getElementById("vibe-pills");
+  const vibeSoundBtn = document.getElementById("btn-vibe-sound");
+  const vibeVolInput = document.getElementById("vibe-volume");
   let timerIntervalId = null;
   let timerDrawerOpen = false;
+  let vibeBarOpen = false;
   let timerJustFinished = false;
 
   // Offline Web Audio Focus Sound Engine (Rain / Ocean / Brown Noise)
@@ -57,6 +65,13 @@
   let ambientMasterGain = null;
   let ambientNodes = [];
   let ambientActiveMode = "off";
+
+  // Offline Procedural Crackling Fireplace Sound Engine (3-layer Web Audio)
+  let fireCtx = null;
+  let fireMasterGain = null;
+  let fireNodes = [];
+  let fireCrackleTimer = null;
+  let fireSoundActive = false;
 
   // Fluid Water Tank Physics Engine (1D shallow-water springs + dual swells + bubbles)
   const WATER_COLS = 44;
@@ -128,6 +143,243 @@
       );
     }
     appEl.classList.toggle("is-compact", Boolean(state.settings.compactMode));
+    applyVibeVisuals();
+  }
+
+  /* ========================================================================
+     STUDY VIBE (FULL-SCREEN FIREPLACE VIDEO + PROCEDURAL CRACKLING FIRE AUDIO)
+     ======================================================================== */
+
+  function stopFireSound(immediate) {
+    if (fireCrackleTimer) {
+      clearTimeout(fireCrackleTimer);
+      fireCrackleTimer = null;
+    }
+    const oldCtx = fireCtx;
+    const oldGain = fireMasterGain;
+    const oldNodes = fireNodes;
+    fireCtx = null;
+    fireMasterGain = null;
+    fireNodes = [];
+    fireSoundActive = false;
+
+    if (!oldCtx) return;
+    try {
+      const now = oldCtx.currentTime;
+      if (oldGain && !immediate) {
+        oldGain.gain.cancelScheduledValues(now);
+        oldGain.gain.setValueAtTime(oldGain.gain.value, now);
+        oldGain.gain.linearRampToValueAtTime(0.0001, now + 0.3);
+        setTimeout(() => {
+          oldNodes.forEach((n) => { try { n.stop && n.stop(); } catch {} });
+          oldCtx.close().catch(() => {});
+        }, 360);
+      } else {
+        oldNodes.forEach((n) => { try { n.stop && n.stop(); } catch {} });
+        oldCtx.close().catch(() => {});
+      }
+    } catch {
+      // Ignore teardown errors
+    }
+  }
+
+  function scheduleFireCrackle() {
+    if (!fireCtx || !fireMasterGain || !fireSoundActive) return;
+    const delay = 75 + Math.random() * 440;
+    fireCrackleTimer = setTimeout(() => {
+      if (!fireCtx || !fireMasterGain || !fireSoundActive) return;
+      try {
+        const ctx = fireCtx;
+        const now = ctx.currentTime;
+        const burstCount = Math.random() < 0.28 ? 2 : 1;
+
+        for (let b = 0; b < burstCount; b++) {
+          const offset = b * (0.018 + Math.random() * 0.032);
+          const dur = 0.009 + Math.random() * 0.018;
+          const samples = Math.max(64, Math.floor(ctx.sampleRate * dur));
+          const buf = ctx.createBuffer(1, samples, ctx.sampleRate);
+          const data = buf.getChannelData(0);
+          for (let i = 0; i < samples; i++) {
+            const env = Math.pow(1 - i / samples, 2.4);
+            data[i] = (Math.random() * 2 - 1) * env;
+          }
+
+          const src = ctx.createBufferSource();
+          src.buffer = buf;
+
+          const bp = ctx.createBiquadFilter();
+          bp.type = "bandpass";
+          bp.frequency.value = 1700 + Math.random() * 3400;
+          bp.Q.value = 1.6 + Math.random() * 2.2;
+
+          const popGain = ctx.createGain();
+          const isLoudSnap = Math.random() < 0.22;
+          popGain.gain.value = isLoudSnap
+            ? 0.42 + Math.random() * 0.48
+            : 0.14 + Math.random() * 0.22;
+
+          src.connect(bp);
+          if (typeof ctx.createStereoPanner === "function") {
+            const pan = ctx.createStereoPanner();
+            pan.pan.value = (Math.random() - 0.5) * 0.7;
+            bp.connect(popGain);
+            popGain.connect(pan);
+            pan.connect(fireMasterGain);
+          } else {
+            bp.connect(popGain);
+            popGain.connect(fireMasterGain);
+          }
+          src.start(now + offset);
+        }
+      } catch {
+        // Ignore single crackle error
+      }
+      scheduleFireCrackle();
+    }, delay);
+  }
+
+  function startFireSound(volume) {
+    if (fireSoundActive && fireCtx && fireMasterGain) {
+      setFireVolume(volume);
+      if (fireCtx.state === "suspended") fireCtx.resume().catch(() => {});
+      return;
+    }
+    stopFireSound(true);
+
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const master = ctx.createGain();
+      const targetVol = Math.max(0.01, Math.min(0.85, (volume != null ? volume : 0.55) * 0.65));
+      const now = ctx.currentTime;
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.linearRampToValueAtTime(targetVol, now + 0.4);
+      master.connect(ctx.destination);
+
+      const nodes = [];
+
+      // Layer 1: Deep hearth flame roar with warm organic flicker
+      const roarSrc = ctx.createBufferSource();
+      roarSrc.buffer = createNoiseBuffer(ctx, "brown");
+      roarSrc.loop = true;
+
+      const roarLP = ctx.createBiquadFilter();
+      roarLP.type = "lowpass";
+      roarLP.frequency.value = 185;
+      roarLP.Q.value = 0.8;
+
+      const roarGain = ctx.createGain();
+      roarGain.gain.value = 0.78;
+
+      const lfo1 = ctx.createOscillator();
+      lfo1.type = "sine";
+      lfo1.frequency.value = 0.21;
+      const lfo1Depth = ctx.createGain();
+      lfo1Depth.gain.value = 48;
+      lfo1.connect(lfo1Depth);
+      lfo1Depth.connect(roarLP.frequency);
+
+      const lfo2 = ctx.createOscillator();
+      lfo2.type = "sine";
+      lfo2.frequency.value = 0.37;
+      const lfo2Depth = ctx.createGain();
+      lfo2Depth.gain.value = 0.14;
+      lfo2.connect(lfo2Depth);
+      lfo2Depth.connect(roarGain.gain);
+
+      roarSrc.connect(roarLP);
+      roarLP.connect(roarGain);
+      roarGain.connect(master);
+      roarSrc.start(now);
+      lfo1.start(now);
+      lfo2.start(now);
+      nodes.push(roarSrc, lfo1, lfo2);
+
+      // Layer 2: Soft ember bed hiss / wood simmer
+      const hissSrc = ctx.createBufferSource();
+      hissSrc.buffer = createNoiseBuffer(ctx, "pink");
+      hissSrc.loop = true;
+
+      const hissBP = ctx.createBiquadFilter();
+      hissBP.type = "bandpass";
+      hissBP.frequency.value = 1050;
+      hissBP.Q.value = 0.7;
+
+      const hissGain = ctx.createGain();
+      hissGain.gain.value = 0.18;
+
+      hissSrc.connect(hissBP);
+      hissBP.connect(hissGain);
+      hissGain.connect(master);
+      hissSrc.start(now);
+      nodes.push(hissSrc);
+
+      fireCtx = ctx;
+      fireMasterGain = master;
+      fireNodes = nodes;
+      fireSoundActive = true;
+
+      // Layer 3: Stochastic dry wood crackles & crisp ember snaps
+      scheduleFireCrackle();
+    } catch {
+      // Audio unavailable
+    }
+  }
+
+  function setFireVolume(vol) {
+    if (!fireCtx || !fireMasterGain) return;
+    try {
+      const targetVol = Math.max(0.01, Math.min(0.85, (vol != null ? vol : 0.55) * 0.65));
+      fireMasterGain.gain.setTargetAtTime(targetVol, fireCtx.currentTime, 0.06);
+    } catch {
+      // Ignore
+    }
+  }
+
+  function applyVibeVisuals() {
+    if (!state || !state.settings) return;
+    const vibe = state.settings.vibe || "none";
+    const isFireplace = vibe === "fireplace";
+
+    if (isFireplace) {
+      document.documentElement.setAttribute("data-vibe", "fireplace");
+      if (vibeBackdrop) vibeBackdrop.hidden = false;
+      if (vibeVideo) {
+        if (!vibeVideo.getAttribute("src")) {
+          vibeVideo.setAttribute("src", "media/fireplace.mp4");
+        }
+        if (document.visibilityState !== "hidden") {
+          vibeVideo.play().catch(() => {});
+        }
+      }
+    } else {
+      document.documentElement.removeAttribute("data-vibe");
+      if (vibeBackdrop) vibeBackdrop.hidden = true;
+      if (vibeVideo) {
+        try { vibeVideo.pause(); } catch {}
+      }
+      stopFireSound(false);
+    }
+
+    if (vibeBtn) {
+      vibeBtn.classList.toggle("is-vibe-on", isFireplace);
+      vibeBtn.classList.toggle("is-active", vibeBarOpen);
+    }
+    if (vibeBar) {
+      vibeBar.hidden = !vibeBarOpen;
+    }
+    if (vibePillsEl) {
+      vibePillsEl.querySelectorAll(".vibe-chip").forEach((btn) => {
+        btn.classList.toggle("is-active", btn.dataset.vibePick === vibe);
+      });
+    }
+    if (vibeSoundBtn) {
+      vibeSoundBtn.classList.toggle("is-muted", !state.settings.vibeSound);
+    }
+    if (vibeVolInput && document.activeElement !== vibeVolInput) {
+      vibeVolInput.value = String(state.settings.vibeVolume != null ? state.settings.vibeVolume : 0.55);
+    }
   }
 
   function applyFooterLinks() {
@@ -2273,6 +2525,71 @@
       await persist(false, { skipAutoSnapshot: true });
     });
 
+    // Study Vibe controls (Fireplace full-screen video + crackling fire audio)
+    if (vibeBtn) {
+      vibeBtn.addEventListener("click", () => {
+        vibeBarOpen = !vibeBarOpen;
+        applyVibeVisuals();
+      });
+    }
+
+    if (vibePillsEl) {
+      vibePillsEl.addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-vibe-pick]");
+        if (!btn) return;
+        const pick = btn.dataset.vibePick;
+        state.settings.vibe = pick;
+        if (pick === "fireplace" && state.settings.vibeSound) {
+          startFireSound(state.settings.vibeVolume);
+        } else {
+          stopFireSound(false);
+        }
+        await persist(false, { skipAutoSnapshot: true });
+        applyVibeVisuals();
+      });
+    }
+
+    if (vibeSoundBtn) {
+      vibeSoundBtn.addEventListener("click", async () => {
+        state.settings.vibeSound = !state.settings.vibeSound;
+        if (state.settings.vibe === "fireplace" && state.settings.vibeSound) {
+          startFireSound(state.settings.vibeVolume);
+        } else {
+          stopFireSound(false);
+        }
+        await persist(false, { skipAutoSnapshot: true });
+        applyVibeVisuals();
+      });
+    }
+
+    if (vibeVolInput) {
+      vibeVolInput.addEventListener("input", () => {
+        const vol = Number(vibeVolInput.value);
+        state.settings.vibeVolume = vol;
+        setFireVolume(vol);
+      });
+      vibeVolInput.addEventListener("change", async () => {
+        await persist(false, { skipAutoSnapshot: true });
+      });
+    }
+
+    // Resume fireplace audio gracefully on first interaction if Fireplace was persisted across reload
+    document.addEventListener(
+      "pointerdown",
+      () => {
+        if (
+          state &&
+          state.settings &&
+          state.settings.vibe === "fireplace" &&
+          state.settings.vibeSound &&
+          !fireSoundActive
+        ) {
+          startFireSound(state.settings.vibeVolume);
+        }
+      },
+      { passive: true }
+    );
+
     document.getElementById("btn-settings").addEventListener("click", () => {
       openSettingsModal(false);
     });
@@ -2393,8 +2710,14 @@
       if (document.visibilityState === "hidden") {
         flushNow();
         stopWaterLoop();
+        if (vibeVideo) {
+          try { vibeVideo.pause(); } catch {}
+        }
       } else {
         startWaterLoop();
+        if (state && state.settings && state.settings.vibe === "fireplace" && vibeVideo) {
+          vibeVideo.play().catch(() => {});
+        }
       }
     });
 
