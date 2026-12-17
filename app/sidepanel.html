@@ -66,11 +66,20 @@
             </div>
             <button class="btn-xs btn-solid" type="submit">Set</button>
             <button id="btn-timer-plus5" class="btn-xs btn-outline" type="button">+5m</button>
-            <button id="btn-timer-sound" class="timer-icon-btn" type="button" aria-label="Sound">
+            <button id="btn-timer-sound" class="timer-icon-btn" type="button" aria-label="Chime">
               <svg class="icon-sound-on" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
               <svg class="icon-sound-off" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/></svg>
             </button>
           </form>
+          <div class="ambient-row">
+            <div id="ambient-pills" class="ambient-pills" role="group" aria-label="Focus sound">
+              <button type="button" class="ambient-chip is-active" data-ambient="off">Off</button>
+              <button type="button" class="ambient-chip" data-ambient="rain">Rain</button>
+              <button type="button" class="ambient-chip" data-ambient="ocean">Ocean</button>
+              <button type="button" class="ambient-chip" data-ambient="brown">Brown</button>
+            </div>
+            <input id="ambient-volume" class="ambient-vol" type="range" min="0.05" max="1" step="0.05" value="0.45" aria-label="Volume" />
+          </div>
         </div>
       </div>
 

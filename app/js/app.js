@@ -18,9 +18,12 @@
   let historyPeriodFilter = "current";
   let historyTypeFilter = "all";
   let showAddCourseForm = false;
+  let searchOpen = false;
+  let searchQuery = "";
   let editingExamChapterId = null;
   let highlightedChapterIds = new Set();
   let newlyCompletedCourseCircles = new Map();
+  let dragPayload = null;
 
   const appEl = document.getElementById("app");
   const periodSelect = document.getElementById("period-select");
@@ -43,9 +46,17 @@
   const timerSecInput = document.getElementById("timer-sec-input");
   const timerEditBtn = document.getElementById("btn-timer-edit");
   const timerSoundBtn = document.getElementById("btn-timer-sound");
+  const ambientPillsEl = document.getElementById("ambient-pills");
+  const ambientVolInput = document.getElementById("ambient-volume");
   let timerIntervalId = null;
   let timerDrawerOpen = false;
   let timerJustFinished = false;
+
+  // Offline Web Audio Focus Sound Engine (Rain / Ocean / Brown Noise)
+  let ambientCtx = null;
+  let ambientMasterGain = null;
+  let ambientNodes = [];
+  let ambientActiveMode = "off";
 
   // Fluid Water Tank Physics Engine (1D shallow-water springs + dual swells + bubbles)
   const WATER_COLS = 44;
@@ -526,6 +537,190 @@
     }
   }
 
+  function createNoiseBuffer(ctx, kind) {
+    const sampleRate = ctx.sampleRate || 44100;
+    const length = sampleRate * 4; // 4s seamless stereo loop
+    const buffer = ctx.createBuffer(2, length, sampleRate);
+    for (let ch = 0; ch < 2; ch++) {
+      const out = buffer.getChannelData(ch);
+      if (kind === "brown") {
+        let last = 0;
+        for (let i = 0; i < length; i++) {
+          const white = Math.random() * 2 - 1;
+          last = (last + 0.022 * white) / 1.022;
+          out[i] = last * 3.2;
+        }
+      } else {
+        // Paul Kellet pink noise filter for warm rain & ocean surf
+        let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+        for (let i = 0; i < length; i++) {
+          const white = Math.random() * 2 - 1;
+          b0 = 0.99886 * b0 + white * 0.0555179;
+          b1 = 0.99332 * b1 + white * 0.0750759;
+          b2 = 0.96900 * b2 + white * 0.1538520;
+          b3 = 0.86650 * b3 + white * 0.3104856;
+          b4 = 0.55000 * b4 + white * 0.5329522;
+          b5 = -0.7616 * b5 - white * 0.0168980;
+          out[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + white * 0.5362) * 0.06;
+          b6 = white * 0.115926;
+        }
+      }
+      // Subtle crossfade ends for click-free looping
+      const fade = Math.min(2048, length >> 3);
+      for (let i = 0; i < fade; i++) {
+        const t = i / fade;
+        out[i] = out[i] * t + out[length - fade + i] * (1 - t);
+      }
+    }
+    return buffer;
+  }
+
+  function stopAmbientSound(immediate) {
+    const oldCtx = ambientCtx;
+    const oldGain = ambientMasterGain;
+    const oldNodes = ambientNodes;
+    ambientCtx = null;
+    ambientMasterGain = null;
+    ambientNodes = [];
+    ambientActiveMode = "off";
+
+    if (!oldCtx) return;
+    try {
+      const now = oldCtx.currentTime;
+      if (oldGain && !immediate) {
+        oldGain.gain.cancelScheduledValues(now);
+        oldGain.gain.setValueAtTime(oldGain.gain.value, now);
+        oldGain.gain.linearRampToValueAtTime(0.0001, now + 0.28);
+        setTimeout(() => {
+          oldNodes.forEach((n) => { try { n.stop && n.stop(); } catch {} });
+          oldCtx.close().catch(() => {});
+        }, 340);
+      } else {
+        oldNodes.forEach((n) => { try { n.stop && n.stop(); } catch {} });
+        oldCtx.close().catch(() => {});
+      }
+    } catch {
+      // Ignore audio teardown errors
+    }
+  }
+
+  function startAmbientSound(mode, volume) {
+    if (!mode || mode === "off") {
+      stopAmbientSound(false);
+      return;
+    }
+    if (ambientActiveMode === mode && ambientCtx && ambientMasterGain) {
+      setAmbientVolume(volume);
+      return;
+    }
+    stopAmbientSound(true);
+
+    try {
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const master = ctx.createGain();
+      const targetVol = Math.max(0.01, Math.min(0.65, (volume != null ? volume : 0.45) * 0.48));
+      const now = ctx.currentTime;
+      master.gain.setValueAtTime(0.0001, now);
+      master.gain.linearRampToValueAtTime(targetVol, now + 0.35);
+      master.connect(ctx.destination);
+
+      const nodes = [];
+
+      if (mode === "brown") {
+        const src = ctx.createBufferSource();
+        src.buffer = createNoiseBuffer(ctx, "brown");
+        src.loop = true;
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 340;
+        src.connect(lp);
+        lp.connect(master);
+        src.start(now);
+        nodes.push(src);
+      } else if (mode === "rain") {
+        const src = ctx.createBufferSource();
+        src.buffer = createNoiseBuffer(ctx, "pink");
+        src.loop = true;
+
+        const bp = ctx.createBiquadFilter();
+        bp.type = "bandpass";
+        bp.frequency.value = 1150;
+        bp.Q.value = 0.42;
+
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 3200;
+
+        const lfo = ctx.createOscillator();
+        const lfoGain = ctx.createGain();
+        lfo.frequency.value = 0.16;
+        lfoGain.gain.value = 180;
+        lfo.connect(lfoGain);
+        lfoGain.connect(bp.frequency);
+
+        src.connect(bp);
+        bp.connect(lp);
+        lp.connect(master);
+        src.start(now);
+        lfo.start(now);
+        nodes.push(src, lfo);
+      } else if (mode === "ocean") {
+        const src = ctx.createBufferSource();
+        src.buffer = createNoiseBuffer(ctx, "pink");
+        src.loop = true;
+
+        const lp = ctx.createBiquadFilter();
+        lp.type = "lowpass";
+        lp.frequency.value = 440;
+        lp.Q.value = 0.7;
+
+        const waveGain = ctx.createGain();
+        waveGain.gain.value = 0.72;
+
+        // Natural ~8.7s ocean swell LFO modulating both filter cutoff & loudness
+        const lfo = ctx.createOscillator();
+        lfo.type = "sine";
+        lfo.frequency.value = 0.115;
+
+        const freqMod = ctx.createGain();
+        freqMod.gain.value = 240;
+        lfo.connect(freqMod);
+        freqMod.connect(lp.frequency);
+
+        const ampMod = ctx.createGain();
+        ampMod.gain.value = 0.28;
+        lfo.connect(ampMod);
+        ampMod.connect(waveGain.gain);
+
+        src.connect(lp);
+        lp.connect(waveGain);
+        waveGain.connect(master);
+        src.start(now);
+        lfo.start(now);
+        nodes.push(src, lfo);
+      }
+
+      ambientCtx = ctx;
+      ambientMasterGain = master;
+      ambientNodes = nodes;
+      ambientActiveMode = mode;
+    } catch {
+      // Audio unavailable
+    }
+  }
+
+  function setAmbientVolume(vol) {
+    if (!ambientCtx || !ambientMasterGain) return;
+    try {
+      const targetVol = Math.max(0.01, Math.min(0.65, (vol != null ? vol : 0.45) * 0.48));
+      ambientMasterGain.gain.setTargetAtTime(targetVol, ambientCtx.currentTime, 0.06);
+    } catch {
+      // Ignore
+    }
+  }
+
   function stopTimerInterval() {
     if (timerIntervalId) {
       clearInterval(timerIntervalId);
@@ -557,12 +752,23 @@
         timerMinInput.value = String(Math.floor(t.durationSec / 60));
         timerSecInput.value = String(t.durationSec % 60).padStart(2, "0");
       }
+
+      if (ambientPillsEl) {
+        const curAmb = t.ambient || "off";
+        ambientPillsEl.querySelectorAll(".ambient-chip").forEach((btn) => {
+          btn.classList.toggle("is-active", btn.dataset.ambient === curAmb);
+        });
+      }
+      if (ambientVolInput && document.activeElement !== ambientVolInput) {
+        ambientVolInput.value = String(t.ambientVolume != null ? t.ambientVolume : 0.45);
+      }
     }
     startWaterLoop();
   }
 
   async function handleTimerComplete() {
     stopTimerInterval();
+    stopAmbientSound(false);
     const t = state.timer;
     const mins = Math.max(1, Math.round(t.durationSec / 60));
     t.running = false;
@@ -609,12 +815,16 @@
       t.running = false;
       t.endAt = null;
       stopTimerInterval();
+      stopAmbientSound(false);
       sloshWater(2.2);
     } else {
       if (t.remainingSec <= 0) t.remainingSec = t.durationSec;
       t.running = true;
       t.endAt = Date.now() + t.remainingSec * 1000;
       ensureTimerTicker();
+      if (t.ambient && t.ambient !== "off") {
+        startAmbientSound(t.ambient, t.ambientVolume);
+      }
       sloshWater(3.4);
     }
     await persist(false, { skipAutoSnapshot: true });
@@ -624,6 +834,7 @@
   async function resetTimer() {
     const t = state.timer;
     stopTimerInterval();
+    stopAmbientSound(false);
     timerJustFinished = false;
     t.running = false;
     t.endAt = null;
@@ -667,20 +878,56 @@
      VIEW 1: COURSES
      ======================================================================== */
 
+  function highlightText(text, query) {
+    const safe = esc(text);
+    const q = (query || "").trim();
+    if (!q) return safe;
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return safe.replace(new RegExp(`(${escaped})`, "gi"), '<mark class="search-match">$1</mark>');
+  }
+
+  function buildCourseListMarkup(period, rc, rounds) {
+    const q = searchQuery.trim().toLowerCase();
+    const isSearching = q.length > 0;
+
+    const filteredCourses = period.courses.filter((course) => {
+      if (studyFilter !== "all") {
+        const st = Logic.getCourseStats(course, rc);
+        if (studyFilter === "untouched" && st.earnedTicks !== 0) return false;
+        if (studyFilter === "done" && st.roundState.completedRounds < rc) return false;
+        if (studyFilter === "active" && !(st.earnedTicks > 0 && st.roundState.completedRounds < rc)) return false;
+      }
+      if (!isSearching) return true;
+      const courseMatch =
+        course.name.toLowerCase().includes(q) ||
+        (course.code && course.code.toLowerCase().includes(q));
+      const chapterMatch = (course.chapters || []).some(
+        (ch) =>
+          ch.name.toLowerCase().includes(q) ||
+          (ch.notes && ch.notes.toLowerCase().includes(q))
+      );
+      return courseMatch || chapterMatch;
+    });
+
+    if (period.courses.length === 0) {
+      return `
+        <div class="empty-state">
+          <div class="empty-state-title">${esc(period.title)}</div>
+          <button id="btn-empty-add-course" class="btn-sm btn-solid" type="button">+ Course</button>
+        </div>
+      `;
+    }
+    if (filteredCourses.length === 0) {
+      return `<div class="empty-inline">No matches</div>`;
+    }
+    return `<div class="course-list">${filteredCourses.map((c) => renderCourseCard(c, rc, rounds, q)).join("")}</div>`;
+  }
+
   function renderStudyView() {
     const period = getActivePeriod();
     const rc = state.settings.roundsCount;
     const rounds = state.settings.roundConfig;
     const analytics = Logic.getPeriodAnalytics(period, rc);
-
-    const filteredCourses = period.courses.filter((course) => {
-      if (studyFilter === "all") return true;
-      const st = Logic.getCourseStats(course, rc);
-      if (studyFilter === "untouched") return st.earnedTicks === 0;
-      if (studyFilter === "done") return st.roundState.completedRounds >= rc;
-      if (studyFilter === "active") return st.earnedTicks > 0 && st.roundState.completedRounds < rc;
-      return true;
-    });
 
     const summaryHTML = `
       <div class="summary-strip">
@@ -707,12 +954,27 @@
           <button class="filter-pill ${studyFilter === "active" ? "is-active" : ""}" data-filter="active" type="button">Active</button>
           <button class="filter-pill ${studyFilter === "done" ? "is-active" : ""}" data-filter="done" type="button">Done</button>
         </div>
-        <button id="btn-toggle-add-course" class="btn-sm btn-solid" type="button">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
-          <span>Course</span>
-        </button>
+        <div class="toolbar-right">
+          <button id="btn-toggle-search" class="icon-btn ${searchOpen ? "is-active" : ""}" type="button" aria-label="Search">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          </button>
+          <button id="btn-toggle-add-course" class="btn-sm btn-solid" type="button">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Course</span>
+          </button>
+        </div>
       </div>
     `;
+
+    const searchBarHTML = searchOpen
+      ? `
+        <div class="search-bar">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="course-search-input" class="search-input" type="text" value="${esc(searchQuery)}" placeholder="Search courses &amp; chapters..." autocomplete="off" />
+          <button id="btn-clear-search" class="search-clear-btn" type="button" aria-label="Clear search">✕</button>
+        </div>
+      `
+      : "";
 
     const addCourseFormHTML = showAddCourseForm
       ? `
@@ -729,25 +991,19 @@
       `
       : "";
 
-    let coursesHTML = "";
-    if (period.courses.length === 0) {
-      coursesHTML = `
-        <div class="empty-state">
-          <div class="empty-state-title">${esc(period.title)}</div>
-          <button id="btn-empty-add-course" class="btn-sm btn-solid" type="button">+ Course</button>
-        </div>
-      `;
-    } else if (filteredCourses.length === 0) {
-      coursesHTML = `<div class="empty-inline">No matching courses</div>`;
-    } else {
-      coursesHTML = `<div class="course-list">${filteredCourses.map((c) => renderCourseCard(c, rc, rounds)).join("")}</div>`;
-    }
+    const coursesHTML = `<div id="course-list-host">${buildCourseListMarkup(period, rc, rounds)}</div>`;
 
-    viewStudy.innerHTML = summaryHTML + toolbarHTML + addCourseFormHTML + coursesHTML;
+    viewStudy.innerHTML = summaryHTML + toolbarHTML + searchBarHTML + addCourseFormHTML + coursesHTML;
 
     if (showAddCourseForm) {
       const inp = document.getElementById("new-course-name");
       if (inp) inp.focus();
+    } else if (searchOpen) {
+      const sInp = document.getElementById("course-search-input");
+      if (sInp) {
+        sInp.focus();
+        sInp.setSelectionRange(sInp.value.length, sInp.value.length);
+      }
     }
     if (editingExamChapterId) {
       const scoreInp = viewStudy.querySelector(".exam-input");
@@ -758,7 +1014,8 @@
     }
   }
 
-  function renderCourseCard(course, rc, rounds) {
+  function renderCourseCard(course, rc, rounds, query) {
+    const q = query || "";
     const st = Logic.getCourseStats(course, rc);
     const rs = st.roundState;
     const newlySet = newlyCompletedCourseCircles.get(course.id);
@@ -789,16 +1046,33 @@
         ? `<span class="course-avg-pill band-${avgBand}">${st.avgScore}%</span>`
         : "";
 
-    const chaptersHTML = course.chapters
-      .map((ch) => renderChapterRow(course, ch, rc, rounds))
+    const courseMatchedSelf =
+      q &&
+      (course.name.toLowerCase().includes(q) ||
+        (course.code && course.code.toLowerCase().includes(q)));
+
+    const visibleChapters =
+      q && !courseMatchedSelf
+        ? course.chapters.filter(
+            (ch) =>
+              ch.name.toLowerCase().includes(q) ||
+              (ch.notes && ch.notes.toLowerCase().includes(q))
+          )
+        : course.chapters;
+
+    const chaptersHTML = visibleChapters
+      .map((ch) => renderChapterRow(course, ch, rc, rounds, q))
       .join("");
 
     const miniBarHTML = state.settings.showMiniProgress
       ? `<div class="course-mini-bar"><div class="course-mini-bar-fill ${st.studyPct === 100 ? "is-complete" : ""}" style="width:${st.studyPct}%"></div></div>`
       : "";
 
+    const isCollapsed = q ? false : course.collapsed;
+    const canDrag = !q && studyFilter === "all";
+
     return `
-      <article class="course-card ${course.collapsed ? "is-collapsed" : ""}" data-course-id="${esc(course.id)}">
+      <article class="course-card ${isCollapsed ? "is-collapsed" : ""}" data-course-id="${esc(course.id)}" ${canDrag ? 'draggable="true"' : ""}>
         <div class="course-header">
           <button class="course-toggle" data-action="toggle-course" data-course-id="${esc(course.id)}" type="button" aria-label="${esc(course.name)}">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
@@ -808,8 +1082,8 @@
           </span>
           <div class="course-title-block" data-action="toggle-course" data-course-id="${esc(course.id)}">
             <div class="course-title-line">
-              <span class="course-name">${esc(course.name)}</span>
-              ${course.code ? `<span class="course-code">${esc(course.code)}</span>` : ""}
+              <span class="course-name">${highlightText(course.name, q)}</span>
+              ${course.code ? `<span class="course-code">${highlightText(course.code, q)}</span>` : ""}
             </div>
             <div class="course-subline">
               <span>${st.totalChapters} · ${st.studyPct}%</span>
@@ -826,7 +1100,7 @@
         ${miniBarHTML}
         <div class="chapter-tree">
           ${
-            course.chapters.length > 0
+            visibleChapters.length > 0
               ? `<div class="chapter-list">${chaptersHTML}</div>`
               : ""
           }
@@ -838,7 +1112,8 @@
     `;
   }
 
-  function renderChapterRow(course, ch, rc, rounds) {
+  function renderChapterRow(course, ch, rc, rounds, query) {
+    const q = query || "";
     const ticksDone = Logic.countChapterTicks(ch, rc);
     const isAllDone = ticksDone >= rc;
     const isHighlighted = highlightedChapterIds.has(ch.id);
@@ -893,15 +1168,17 @@
       }
     }
 
+    const canDrag = !q && editingExamChapterId !== ch.id;
+
     return `
-      <div class="chapter-row ${isAllDone ? "is-all-done" : ""} ${isHighlighted ? "is-highlighted" : ""}" data-chapter-id="${esc(ch.id)}">
+      <div class="chapter-row ${isAllDone ? "is-all-done" : ""} ${isHighlighted ? "is-highlighted" : ""}" data-course-id="${esc(course.id)}" data-chapter-id="${esc(ch.id)}" ${canDrag ? 'draggable="true"' : ""}>
         <div class="chapter-info">
           <span
             class="chapter-name"
             data-action="edit-chapter"
             data-course-id="${esc(course.id)}"
             data-chapter-id="${esc(ch.id)}"
-          >${esc(ch.name)}</span>
+          >${highlightText(ch.name, q)}</span>
           ${ch.notes ? `<span class="chapter-note-dot"></span>` : ""}
         </div>
         <div class="chapter-controls">
@@ -1866,6 +2143,33 @@
       renderTimer();
     });
 
+    if (ambientPillsEl) {
+      ambientPillsEl.addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-ambient]");
+        if (!btn) return;
+        const mode = btn.dataset.ambient;
+        state.timer.ambient = mode;
+        if (mode === "off") {
+          stopAmbientSound(false);
+        } else {
+          startAmbientSound(mode, state.timer.ambientVolume);
+        }
+        await persist(false, { skipAutoSnapshot: true });
+        renderTimer();
+      });
+    }
+
+    if (ambientVolInput) {
+      ambientVolInput.addEventListener("input", () => {
+        const vol = Number(ambientVolInput.value);
+        state.timer.ambientVolume = vol;
+        setAmbientVolume(vol);
+      });
+      ambientVolInput.addEventListener("change", async () => {
+        await persist(false, { skipAutoSnapshot: true });
+      });
+    }
+
     // Interactive water ripples on pointer glide over the timer tank
     if (timerStage) {
       timerStage.addEventListener("mousemove", (e) => {
@@ -1916,6 +2220,20 @@
       const filterBtn = e.target.closest("[data-filter]");
       if (filterBtn) {
         studyFilter = filterBtn.dataset.filter;
+        renderStudyView();
+        return;
+      }
+
+      if (e.target.closest("#btn-toggle-search")) {
+        searchOpen = !searchOpen;
+        if (!searchOpen) searchQuery = "";
+        renderStudyView();
+        return;
+      }
+
+      if (e.target.closest("#btn-clear-search")) {
+        searchQuery = "";
+        searchOpen = false;
         renderStudyView();
         return;
       }
@@ -2044,7 +2362,29 @@
       }
     });
 
+    viewStudy.addEventListener("input", (e) => {
+      if (e.target.id === "course-search-input") {
+        searchQuery = e.target.value;
+        const host = document.getElementById("course-list-host");
+        if (host) {
+          const period = getActivePeriod();
+          host.innerHTML = buildCourseListMarkup(
+            period,
+            state.settings.roundsCount,
+            state.settings.roundConfig
+          );
+        }
+      }
+    });
+
     viewStudy.addEventListener("keydown", (e) => {
+      if (e.target.id === "course-search-input" && e.key === "Escape") {
+        e.preventDefault();
+        searchQuery = "";
+        searchOpen = false;
+        renderStudyView();
+        return;
+      }
       if (!e.target.matches(".exam-input")) return;
       if (e.key === "Enter") {
         e.preventDefault();
@@ -2053,6 +2393,130 @@
         editingExamChapterId = null;
         renderStudyView();
       }
+    });
+
+    // Drag-and-Drop Reordering for Courses & Chapters
+    function clearDropMarkers() {
+      viewStudy
+        .querySelectorAll(".is-dragging, .drop-before, .drop-after, .drop-into")
+        .forEach((el) => el.classList.remove("is-dragging", "drop-before", "drop-after", "drop-into"));
+    }
+
+    viewStudy.addEventListener("dragstart", (e) => {
+      if (e.target.closest("button, input, textarea, select")) {
+        e.preventDefault();
+        return;
+      }
+      const chRow = e.target.closest(".chapter-row[draggable='true']");
+      if (chRow) {
+        e.stopPropagation();
+        dragPayload = {
+          kind: "chapter",
+          courseId: chRow.dataset.courseId,
+          chapterId: chRow.dataset.chapterId,
+        };
+        chRow.classList.add("is-dragging");
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", chRow.dataset.chapterId);
+        return;
+      }
+      const courseCard = e.target.closest(".course-card[draggable='true']");
+      if (courseCard) {
+        dragPayload = { kind: "course", courseId: courseCard.dataset.courseId };
+        courseCard.classList.add("is-dragging");
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", courseCard.dataset.courseId);
+      }
+    });
+
+    viewStudy.addEventListener("dragover", (e) => {
+      if (!dragPayload) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = "move";
+
+      viewStudy
+        .querySelectorAll(".drop-before, .drop-after, .drop-into")
+        .forEach((el) => el.classList.remove("drop-before", "drop-after", "drop-into"));
+
+      if (dragPayload.kind === "course") {
+        const targetCard = e.target.closest(".course-card");
+        if (!targetCard || targetCard.dataset.courseId === dragPayload.courseId) return;
+        const rect = targetCard.getBoundingClientRect();
+        const isAfter = e.clientY > rect.top + rect.height / 2;
+        targetCard.classList.add(isAfter ? "drop-after" : "drop-before");
+      } else if (dragPayload.kind === "chapter") {
+        const targetCh = e.target.closest(".chapter-row");
+        if (targetCh && targetCh.dataset.chapterId !== dragPayload.chapterId) {
+          const rect = targetCh.getBoundingClientRect();
+          const isAfter = e.clientY > rect.top + rect.height / 2;
+          targetCh.classList.add(isAfter ? "drop-after" : "drop-before");
+          return;
+        }
+        const targetCard = e.target.closest(".course-card");
+        if (targetCard && targetCard.dataset.courseId !== dragPayload.courseId) {
+          targetCard.classList.add("drop-into");
+        }
+      }
+    });
+
+    viewStudy.addEventListener("drop", async (e) => {
+      if (!dragPayload) return;
+      e.preventDefault();
+      const payload = dragPayload;
+      dragPayload = null;
+      const period = getActivePeriod();
+
+      if (payload.kind === "course") {
+        const targetCard = e.target.closest(".course-card");
+        clearDropMarkers();
+        if (!targetCard || targetCard.dataset.courseId === payload.courseId) return;
+        const fromIdx = period.courses.findIndex((c) => c.id === payload.courseId);
+        let toIdx = period.courses.findIndex((c) => c.id === targetCard.dataset.courseId);
+        if (fromIdx < 0 || toIdx < 0) return;
+        const rect = targetCard.getBoundingClientRect();
+        const isAfter = e.clientY > rect.top + rect.height / 2;
+        const [moved] = period.courses.splice(fromIdx, 1);
+        toIdx = period.courses.findIndex((c) => c.id === targetCard.dataset.courseId);
+        period.courses.splice(isAfter ? toIdx + 1 : toIdx, 0, moved);
+        await persist(true, { skipAutoSnapshot: true });
+        return;
+      }
+
+      if (payload.kind === "chapter") {
+        const targetCh = e.target.closest(".chapter-row");
+        const targetCard = e.target.closest(".course-card");
+        clearDropMarkers();
+        const srcCourse = period.courses.find((c) => c.id === payload.courseId);
+        if (!srcCourse) return;
+        const fromIdx = srcCourse.chapters.findIndex((ch) => ch.id === payload.chapterId);
+        if (fromIdx < 0) return;
+
+        if (targetCh && targetCh.dataset.chapterId !== payload.chapterId) {
+          const dstCourse = period.courses.find((c) => c.id === targetCh.dataset.courseId);
+          if (!dstCourse) return;
+          const rect = targetCh.getBoundingClientRect();
+          const isAfter = e.clientY > rect.top + rect.height / 2;
+          const [moved] = srcCourse.chapters.splice(fromIdx, 1);
+          const toIdx = dstCourse.chapters.findIndex((ch) => ch.id === targetCh.dataset.chapterId);
+          dstCourse.chapters.splice(isAfter ? toIdx + 1 : toIdx, 0, moved);
+          await persist(true, { skipAutoSnapshot: true });
+          return;
+        }
+
+        if (targetCard && targetCard.dataset.courseId !== payload.courseId) {
+          const dstCourse = period.courses.find((c) => c.id === targetCard.dataset.courseId);
+          if (!dstCourse) return;
+          const [moved] = srcCourse.chapters.splice(fromIdx, 1);
+          dstCourse.chapters.push(moved);
+          dstCourse.collapsed = false;
+          await persist(true, { skipAutoSnapshot: true });
+        }
+      }
+    });
+
+    viewStudy.addEventListener("dragend", () => {
+      dragPayload = null;
+      clearDropMarkers();
     });
 
     viewStudy.addEventListener(
@@ -2304,6 +2768,26 @@
     window.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !modalRoot.hidden) {
         closeModal();
+        return;
+      }
+      const inEditable =
+        e.target &&
+        (e.target.tagName === "INPUT" ||
+          e.target.tagName === "TEXTAREA" ||
+          e.target.tagName === "SELECT" ||
+          e.target.isContentEditable);
+
+      if (
+        (e.key === "/" && !inEditable && modalRoot.hidden) ||
+        ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k" && modalRoot.hidden)
+      ) {
+        e.preventDefault();
+        searchOpen = true;
+        if (activeTab !== "study") {
+          switchTab("study");
+        } else {
+          renderStudyView();
+        }
       }
     });
 

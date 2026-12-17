@@ -73,6 +73,8 @@
       running: false,
       endAt: null,
       sound: true,
+      ambient: "off", // "off" | "rain" | "ocean" | "brown"
+      ambientVolume: 0.45,
       presets: [15, 25, 45, 60],
       completedSessions: 0,
     };
@@ -572,12 +574,21 @@
       ? rawTimer.presets.map((n) => Math.max(1, Math.min(360, Math.round(Number(n) || 25)))).slice(0, 6)
       : defTimer.presets;
 
+    const allowedAmbient = ["off", "rain", "ocean", "brown"];
+    const ambient = allowedAmbient.includes(rawTimer.ambient) ? rawTimer.ambient : "off";
+    const ambientVolume = Math.max(
+      0.05,
+      Math.min(1, rawTimer.ambientVolume != null ? Number(rawTimer.ambientVolume) : 0.45)
+    );
+
     const timer = {
       durationSec,
       remainingSec,
       running: Boolean(rawTimer.running && rawTimer.endAt),
       endAt: rawTimer.running && rawTimer.endAt ? Number(rawTimer.endAt) : null,
       sound: rawTimer.sound !== undefined ? Boolean(rawTimer.sound) : true,
+      ambient,
+      ambientVolume: Number.isFinite(ambientVolume) ? ambientVolume : 0.45,
       presets,
       completedSessions: Math.max(0, Math.round(Number(rawTimer.completedSessions) || 0)),
     };

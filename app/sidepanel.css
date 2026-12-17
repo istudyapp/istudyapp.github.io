@@ -477,6 +477,155 @@ a {
   color: var(--ink-muted);
 }
 
+.ambient-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding-top: 4px;
+  border-top: 1px solid var(--border);
+}
+
+.ambient-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex: 1;
+}
+
+.ambient-chip {
+  flex: 1;
+  padding: 3px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--border);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: background 0.12s ease, color 0.12s ease, border-color 0.12s ease;
+}
+
+.ambient-chip:hover {
+  color: var(--ink);
+  border-color: var(--border-strong);
+}
+
+.ambient-chip.is-active {
+  background: #0284c7;
+  border-color: #0284c7;
+  color: #ffffff;
+}
+
+.ambient-chip[data-ambient="off"].is-active {
+  background: var(--accent-solid);
+  border-color: var(--accent-solid);
+  color: var(--ink-inverse);
+}
+
+.ambient-vol {
+  width: 56px;
+  height: 4px;
+  accent-color: #38bdf8;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* Quick Search Bar & Drag-and-Drop */
+.search-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+}
+
+.search-bar svg {
+  color: var(--ink-muted);
+  flex-shrink: 0;
+}
+
+.search-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.search-input::placeholder {
+  color: var(--ink-muted);
+}
+
+.search-clear-btn {
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--ink-muted);
+  font-size: 11px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.search-clear-btn:hover {
+  background: var(--bg-elevated);
+  color: var(--ink);
+}
+
+.search-match {
+  background: rgba(56, 189, 248, 0.25);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+.toolbar-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.course-card[draggable="true"] > .course-header {
+  cursor: grab;
+}
+
+.course-card.is-dragging,
+.chapter-row.is-dragging {
+  opacity: 0.42;
+}
+
+.course-card.drop-before {
+  box-shadow: 0 -2px 0 0 #38bdf8;
+}
+
+.course-card.drop-after {
+  box-shadow: 0 2px 0 0 #38bdf8;
+}
+
+.course-card.drop-into {
+  border-color: #38bdf8;
+  box-shadow: inset 0 0 0 1px #38bdf8;
+}
+
+.chapter-row[draggable="true"] {
+  cursor: grab;
+}
+
+.chapter-row.drop-before {
+  box-shadow: inset 0 2px 0 0 #38bdf8;
+}
+
+.chapter-row.drop-after {
+  box-shadow: inset 0 -2px 0 0 #38bdf8;
+}
+
 /* Period Selector */
 .period-bar {
   display: flex;
